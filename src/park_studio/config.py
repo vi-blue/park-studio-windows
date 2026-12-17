@@ -78,6 +78,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "personaDir": "",
     "projectRoot": "~/Videos/ParkStudio" if sys.platform.startswith("win") else "~/Movies/ParkStudio",
     "transcribeEngine": "faster-whisper" if sys.platform.startswith("win") else "mlx-whisper",
+    "transcribeModel": "",  # 留空 = Windows CPU 默认 small（速度/精度均衡）；可填 tiny/base/medium/large-v3，越大越准越慢、下载越大
     "tikhubOptionalKey": "",
     "chromePort": 9333,
     "chromeProfile": "",  # 留空 = 数据目录下 chrome-profile（Windows: %LOCALAPPDATA%\ParkStudio）

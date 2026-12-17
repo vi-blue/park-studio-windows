@@ -75,7 +75,7 @@ def check_all_deps() -> dict[str, Any]:
             "path": whisper_name if whisper_ready else "",
             "required": True,
             "installable": True,
-            "hint": f"pip install {'mlx-whisper' if is_apple_silicon else 'faster-whisper'}",
+            "hint": wincompat.whisper_install_hint(),
         },
         {
             "id": "ytdlp",

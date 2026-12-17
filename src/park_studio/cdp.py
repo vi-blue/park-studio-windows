@@ -57,6 +57,8 @@ def chrome_status(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
                 "online": True,
                 "port": port,
                 "profile": str(profile),
+                "profileExists": profile.is_dir(),
+                "hint": "登录态保存在专用浏览器资料目录；某平台提示未登录/失效时，点该平台「去登录」重新扫码即可，不要删资料目录（待真机验证）",
                 "binary": binary,
                 "browser": ver.get("Browser", "Chrome"),
                 "ws_url": ver.get("webSocketDebuggerUrl", ""),
@@ -67,6 +69,8 @@ def chrome_status(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
             "online": False,
             "port": port,
             "profile": str(profile),
+            "profileExists": profile.is_dir(),
+            "hint": "专用浏览器未启动，点击平台登录/采数时会自动拉起；登录态保存在资料目录，失效时重新扫码（待真机验证）",
             "binary": binary,
             "browser": "",
             "ws_url": "",
@@ -143,7 +147,10 @@ def ensure_chrome(cfg: dict[str, Any] | None = None, *, foreground: bool = False
             if foreground:
                 _bring_to_front_macos(port)
             return st
-    raise RuntimeError(f"专用 Chrome 启动超时（端口 {port} 未响应）")
+    raise RuntimeError(
+        f"专用浏览器启动超时（端口 {port} 未响应）。下一步：确认 Chrome/Edge 能正常打开，"
+        f"关闭残留的专用浏览器窗口后重试；登录态资料目录在 {profile}，不要删除（待真机验证）"
+    )
 
 
 class CDPClient:

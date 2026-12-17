@@ -69,6 +69,12 @@ def detect_transcribe_engine(preferred: str = "") -> str | None:
     return None
 
 
+def faster_whisper_model_name(cfg: dict[str, Any] | None = None, model: str = "") -> str:
+    """Windows CPU 默认 small + int8：速度/精度均衡；config transcribeModel 可改 tiny/base/medium/large-v3。"""
+    chosen = (model or str((cfg or {}).get("transcribeModel") or "")).strip()
+    return chosen or "small"
+
+
 def detect_font() -> str:
     if os.environ.get("PARK_CUT_FONT"):
         return os.environ["PARK_CUT_FONT"]
@@ -125,7 +131,7 @@ def check_env(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
 def probe_video(path: Path) -> dict[str, Any]:
     fp = _which("ffprobe")
     if not fp:
-        raise CutError("未找到 ffprobe，请先安装 ffmpeg")
+        raise CutError("未找到 ffprobe（ffmpeg 的一部分）。" + wincompat.ffmpeg_install_hint())
     if not path.is_file():
         raise CutError(f"找不到视频文件：{path}")
     r = _run([fp, "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)])
@@ -213,7 +219,7 @@ def transcribe_video(
     cfg = cfg or config.load_config()
     ff = _which("ffmpeg")
     if not ff:
-        raise CutError("本机未安装 ffmpeg")
+        raise CutError("本机未安装 ffmpeg，剪辑/转写需要它。" + wincompat.ffmpeg_install_hint())
     pref = str(cfg.get("transcribeEngine") or ("faster-whisper" if wincompat.IS_WINDOWS else "mlx-whisper"))
     eng = detect_transcribe_engine(pref)
     if not eng:
@@ -253,7 +259,15 @@ def transcribe_video(
         elif eng == "faster_whisper":
             from faster_whisper import WhisperModel
 
-            m = WhisperModel(model or "small", compute_type="int8")
+            model_name = faster_whisper_model_name(cfg, model)
+            _log(f"使用 faster-whisper 模型 {model_name}（CPU int8）；首次使用会自动下载模型（约数百 MB），请保持联网耐心等待，之后离线可用…")
+            try:
+                m = WhisperModel(model_name, device="cpu", compute_type="int8")
+            except Exception as exc:
+                raise CutError(
+                    f"faster-whisper 模型 {model_name} 加载/下载失败：{exc}。"
+                    "下一步：检查网络或开代理后重试；网络慢可在系统设置把 transcribeModel 改为 tiny 或 base（更快但精度略降）"
+                ) from exc
             got, _ = m.transcribe(str(wav), language=lang or None, word_timestamps=True, initial_prompt=prompt)
             for s in got:
                 segs.append({
@@ -482,7 +496,7 @@ def render_rough_cut(
     """一键粗剪渲染：两遍 -16 LUFS 响度统一 + 可选 ASS 字幕烧录 + 可选 16:9 适配 + faststart MP4。"""
     ff = _which("ffmpeg")
     if not ff:
-        raise CutError("本机未安装 ffmpeg")
+        raise CutError("本机未安装 ffmpeg，剪辑/转写需要它。" + wincompat.ffmpeg_install_hint())
     _log = log or (lambda _m: None)
     info = probe_video(video)
     sents = plan_data.get("sentences") or []

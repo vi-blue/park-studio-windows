@@ -46,10 +46,16 @@ def _pick_font_file() -> str:
     if wincompat.IS_WINDOWS:
         windir = os.environ.get("WINDIR", r"C:\Windows")
         win_fonts = [
-            str(Path(windir) / "Fonts" / "msyhbd.ttc"),
-            str(Path(windir) / "Fonts" / "msyh.ttc"),
-            str(Path(windir) / "Fonts" / "simhei.ttf"),
-            str(Path(windir) / "Fonts" / "simsun.ttc"),
+            str(Path(windir) / "Fonts" / "msyhbd.ttc"),   # 微软雅黑粗体
+            str(Path(windir) / "Fonts" / "msyh.ttc"),     # 微软雅黑
+            str(Path(windir) / "Fonts" / "msyhl.ttc"),    # 微软雅黑细体
+            str(Path(windir) / "Fonts" / "simhei.ttf"),   # 黑体
+            str(Path(windir) / "Fonts" / "Dengb.ttf"),    # 等线粗体
+            str(Path(windir) / "Fonts" / "Deng.ttf"),     # 等线
+            str(Path(windir) / "Fonts" / "simkai.ttf"),   # 楷体
+            str(Path(windir) / "Fonts" / "simfang.ttf"),  # 仿宋
+            str(Path(windir) / "Fonts" / "simsun.ttc"),   # 宋体
+            str(Path(windir) / "Fonts" / "arial.ttf"),    # 最后兜底（无中文时封面仍可生成）
         ]
     for cand in (
         *win_fonts,
@@ -62,6 +68,11 @@ def _pick_font_file() -> str:
         if Path(cand).is_file():
             return cand
     return ""
+
+
+def _esc_drawtext_path(path: str) -> str:
+    """ffmpeg drawtext 路径转义：Windows 盘符冒号与反斜杠都要处理（待真机验证）。"""
+    return path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
 
 
 def _has_drawtext(ff: str) -> bool:
@@ -456,12 +467,12 @@ def generate_local_covers(
             vf_parts.append(f"drawbox=x=0:y={box_y}:w={w}:h={box_h}:color=black@0.66:t=fill")
             vf_parts.append(f"drawbox=x=64:y={box_y + 28}:w=96:h=10:color=0xFF6B35@0.95:t=fill")
             if can_drawtext:
-                esc_font = font_file.replace(":", "\\:")
+                esc_font = _esc_drawtext_path(font_file)
                 line_step = int(fsize * 1.24)
                 for li, ln in enumerate(wrapped_lines):
                     txt_file = tmp_dir / f"{key}_l{li}.txt"
                     txt_file.write_text(ln, encoding="utf-8")
-                    esc_txt = str(txt_file).replace(":", "\\:")
+                    esc_txt = _esc_drawtext_path(str(txt_file))
                     vf_parts.append(
                         f"drawtext=fontfile='{esc_font}':textfile='{esc_txt}':fontcolor=white:fontsize={fsize}:"
                         f"x=64:y={box_y + 62 + li * line_step}:shadowcolor=black@0.75:shadowx=0:shadowy=4"
@@ -469,7 +480,7 @@ def generate_local_covers(
                 if subtitle.strip():
                     sub_file = tmp_dir / f"{key}_sub.txt"
                     sub_file.write_text(subtitle.strip()[:42], encoding="utf-8")
-                    esc_sub = str(sub_file).replace(":", "\\:")
+                    esc_sub = _esc_drawtext_path(str(sub_file))
                     vf_parts.append(
                         f"drawtext=fontfile='{esc_font}':textfile='{esc_sub}':fontcolor=0xD8DCE8:fontsize={max(28, int(fsize * 0.42))}:"
                         f"x=64:y={h - 88}"
@@ -514,12 +525,12 @@ def generate_english_visual_card(
             f"drawbox=x=72:y={h - 140}:w={w - 144}:h=2:color=white@0.15:t=fill",
         ]
         if can_drawtext:
-            esc_font = font_file.replace(":", "\\:")
+            esc_font = _esc_drawtext_path(font_file)
             for li, ln in enumerate([x for x in clean_head.splitlines() if x.strip()]):
                 h_file = tmp_dir / f"en_head_{li}.txt"
                 h_file.write_text(ln, encoding="utf-8")
                 vf_parts.append(
-                    f"drawtext=fontfile='{esc_font}':textfile='{str(h_file).replace(':', '\\:')}':"
+                    f"drawtext=fontfile='{esc_font}':textfile='{_esc_drawtext_path(str(h_file))}':"
                     f"fontcolor=white:fontsize=68:x=72:y={148 + li * 88}"
                 )
             cur_y = 470
@@ -528,14 +539,14 @@ def generate_english_visual_card(
                     b_file = tmp_dir / f"en_b{idx}_{bi}.txt"
                     b_file.write_text(bln, encoding="utf-8")
                     vf_parts.append(
-                        f"drawtext=fontfile='{esc_font}':textfile='{str(b_file).replace(':', '\\:')}':"
+                        f"drawtext=fontfile='{esc_font}':textfile='{_esc_drawtext_path(str(b_file))}':"
                         f"fontcolor=0xD8DCE8:fontsize=38:x=72:y={cur_y + bi * 52}"
                     )
                 cur_y += 205
             s_file = tmp_dir / "en_sub.txt"
             s_file.write_text((subtitle or "Park Studio").strip()[:50], encoding="utf-8")
             vf_parts.append(
-                f"drawtext=fontfile='{esc_font}':textfile='{str(s_file).replace(':', '\\:')}':"
+                f"drawtext=fontfile='{esc_font}':textfile='{_esc_drawtext_path(str(s_file))}':"
                 f"fontcolor=0x8A919E:fontsize=30:x=72:y={h - 108}"
             )
         argv = [

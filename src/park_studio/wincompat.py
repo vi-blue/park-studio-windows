@@ -161,7 +161,9 @@ def detached_kwargs() -> dict:
 
 def ffmpeg_install_hint() -> str:
     if IS_WINDOWS:
-        return "安装 ffmpeg：Windows 运行 winget install Gyan.FFmpeg，装完重开窗口；或到 gyan.dev 下载后把 bin 目录加入 PATH"
+        return ("未检测到 ffmpeg。安装方法：打开 PowerShell 运行 winget install Gyan.FFmpeg，装完关闭并重开 Park Studio 窗口；"
+                "或到 gyan.dev 下载完整版，解压后把 bin 目录加入系统 PATH，再重启 Park Studio。"
+                "装好后双击 环境自检.bat 确认 ffmpeg 一行变 OK")
     if IS_MACOS:
         return "安装 ffmpeg：macOS 运行 brew install ffmpeg"
     return "安装 ffmpeg：用系统包管理器安装 ffmpeg（如 sudo apt install ffmpeg）"
@@ -170,4 +172,8 @@ def ffmpeg_install_hint() -> str:
 def whisper_install_hint() -> str:
     if IS_MACOS and platform.machine().lower() in ("arm64", "aarch64"):
         return "安装本地语音转写：Apple Silicon 运行 pip install mlx-whisper"
+    if IS_WINDOWS:
+        return ("未安装本地语音转写（可选，不装也能用选题/写稿/发布）。"
+                "安装方法：双击包内 安装可选功能-转写和yt-dlp.bat；"
+                "首次转写会自动下载 small 模型（约数百 MB），请保持联网耐心等待，之后离线可用")
     return "安装本地语音转写：运行 pip install faster-whisper（可选，不装也能用其他功能）"
