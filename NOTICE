@@ -1,0 +1,19 @@
+Park Studio — Windows port
+===========================
+
+This product is a Windows port of Park Studio:
+  https://github.com/zinan92/park-studio
+  Copyright (c) 2026 Park (zinan92)
+  Licensed under the MIT License (see LICENSE).
+
+Windows port changes (cross-platform compatibility layer, Windows launcher
+scripts, PyInstaller spec, GitHub Actions workflow, documentation) are
+released under the same MIT License. See PORTING.md for the change list.
+
+Build tooling (not bundled as source in this repository):
+  - PyInstaller (github.com/pyinstaller/pyinstaller),
+    GPL-2.0-or-later with a bootloader exception that permits distributing
+    applications packaged with it.
+  - GitHub Actions windows-latest runners (GitHub hosted service).
+
+Thank you to the original author for open-sourcing Park Studio under MIT.
