@@ -132,7 +132,7 @@ def cmd_cookies(action: str, file_path: str) -> int:
         if action == "export":
             res = asyncio.run(cdp.export_cookies(Path(file_path)))
             print(f"✓ 已导出 {res['count']} 条 Cookies（覆盖 {res['domainsCount']} 个域名）-> {res['path']}")
-            print("  提示：文件权限已设为 600，请通过 AirDrop 等加密方式传到新电脑后及时删除，切勿上传到 GitHub。")
+            print("  提示：文件权限已设为 600，请通过加密方式传到新电脑后及时删除，切勿上传到 GitHub。")
         else:
             res = asyncio.run(cdp.import_cookies(Path(file_path)))
             print(f"✓ 已向本机专用 Chrome 导入 {res['imported']} 条 Cookies（跳过 {res['failed']} 条）<- {res['path']}")

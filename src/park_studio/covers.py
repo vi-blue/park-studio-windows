@@ -292,7 +292,8 @@ def find_style_refs(cfg: dict[str, Any] | None = None) -> dict[str, Path]:
 
 
 def _find_codex_bin() -> str:
-    for cand in (wincompat.which("codex") or "", "/opt/homebrew/bin/codex"):
+    extra = "/opt/homebrew/bin/codex" if wincompat.IS_MACOS else ""
+    for cand in (wincompat.which("codex") or "", extra):
         if cand and Path(cand).is_file():
             return cand
     return ""

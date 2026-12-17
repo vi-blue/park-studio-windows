@@ -149,8 +149,8 @@ def install_windows_task(port: int = 8792, *, load: bool = False) -> dict[str, A
     pyw = Path(py).with_name("pythonw.exe")
     exe = str(pyw) if pyw.is_file() else py
     tr = f'"{exe}" -m park_studio.server serve --host 127.0.0.1 --port {port}'
-    env_note = src_dir  # PYTHONPATH 由启动脚本/包内 sitecustomize 处理时可省略；此处写入任务注释不可行，改用 cmd 包装
-    tr = f'cmd /c set PYTHONPATH={src_dir}&& "{exe}" -m park_studio.server serve --host 127.0.0.1 --port {port}'
+    # 路径含空格/中文时必须给 set 加引号，否则 cmd 会把路径截断（待真机验证）
+    tr = f'cmd /c set "PYTHONPATH={src_dir}"&& set PYTHONUTF8=1&& "{exe}" -m park_studio.server serve --host 127.0.0.1 --port {port}'
     r = subprocess.run(
         ["schtasks", "/Create", "/TN", WIN_TASK_NAME, "/TR", tr, "/SC", "ONLOGON", "/F"],
         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15, check=False,

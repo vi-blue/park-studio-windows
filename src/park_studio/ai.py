@@ -371,7 +371,10 @@ def run_agent_execute(
         cmd_tpl = str(cfg.get("cutAgentCmd") or "").strip()
         if not cmd_tpl:
             raise AIError("独立剪辑 Agent 选了「自定义命令」，但未填写 CLI 命令")
-        cmd = cmd_tpl.replace("{dir}", str(cwd)).replace("{worktable}", str(cwd / "analysis" / "worktable.json"))
+        def _q(p: Path) -> str:
+            s = str(p)
+            return f'"{s}"' if wincompat.IS_WINDOWS and " " in s else s
+        cmd = cmd_tpl.replace("{dir}", _q(cwd)).replace("{worktable}", _q(cwd / "analysis" / "worktable.json"))
         done = runner(cmd, input=prompt, shell=True, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env, check=False)
         if done.returncode != 0:
             raise AIError(f"自定义剪辑命令执行失败：{(done.stderr or done.stdout or '').strip()[-280:]}")

@@ -289,11 +289,14 @@ def build_edit_spec(
 def get_editroom_mcp_config(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """生成 Editroom MCP 的标准客户端配置片段（兼容 Antigravity / Claude / Codex / Cursor）。"""
     st = probe_editroom(cfg)
-    binary = st["mcpBinary"] or "/Applications/Editroom.app/Contents/MacOS/Editroom"
+    import sys as _sys
+    binary = st["mcpBinary"] or ("/Applications/Editroom.app/Contents/MacOS/Editroom" if _sys.platform == "darwin" else "")
     stdio_entry = {"command": binary, "args": ["--mcp"]}
     http_entry = {"url": st["endpoint"]}
     return {
         "serverName": "editroom",
+        "stdioAvailable": bool(binary),
+        "hint": "" if binary else "Editroom 是 macOS 可选精剪引擎，Windows 上请使用内置 ffmpeg 剪辑；HTTP MCP 入口仍可用于已在线的 Editroom 服务",
         "status": st,
         "stdioEntry": stdio_entry,
         "httpEntry": http_entry,
