@@ -5,3 +5,5 @@ compatibility_date = "2026-12-01"
 [[kv_namespaces]]
 binding = "MESSAGES"
 id = "b4c65882b7ca4666bd87dfd925995509"
+
+# deploy trigger 2026-12-18
