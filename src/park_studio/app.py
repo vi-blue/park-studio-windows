@@ -1365,8 +1365,6 @@ def create_app(db_file: Path | None = None, *, start_proactive: bool | None = No
         if not raw:
             raise HTTPException(400, "path 不能为空")
         target = Path(raw).expanduser().resolve()
-        if not target.is_file():
-            raise HTTPException(404, "媒体文件不存在")
         cfg = config.load_config()
         allowed_roots = [
             projects.project_root(cfg).resolve(),
@@ -1386,8 +1384,13 @@ def create_app(db_file: Path | None = None, *, start_proactive: bool | None = No
                     except Exception:
                         pass
         ok_root = any(root in target.parents or target == root for root in allowed_roots)
+        # 越界路径一律 403，且必须在存在性检查之前：
+        # 否则 Windows 上 /etc/hosts 这类不存在的越界路径会先返回 404，
+        # 既泄露存在性、也让安全语义随平台漂移。允许范围内不存在才 404。
         if not ok_root and target not in allowed_exact:
             raise HTTPException(403, "只允许预览当前工程目录或已绑定的视频与封面文件")
+        if not target.is_file():
+            raise HTTPException(404, "媒体文件不存在")
         return FileResponse(target)
 
     # ---------- AI 日报按期/按条解析（对齐 xuanti 工作台） ----------

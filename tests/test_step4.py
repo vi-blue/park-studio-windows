@@ -75,6 +75,20 @@ def test_v040_cover_studio_local_3_ratios_and_media_stream(tmp_path: Path, monke
 
     # 安全边界：绝不允许读取越界系统文件
     assert client.get("/api/media/stream", params={"path": "/etc/hosts"}).status_code == 403
+    # Windows 风格越界路径与不存在的越界路径同样 403（不泄露存在性，
+    # 不能因为文件不存在就先返回 404）
+    assert client.get("/api/media/stream", params={"path": r"C:\Windows\win.ini"}).status_code == 403
+    assert client.get(
+        "/api/media/stream", params={"path": str(tmp_path / "outside" / "nope.mp4")}
+    ).status_code == 403
+    # 相对穿越出允许目录同样 403
+    assert client.get(
+        "/api/media/stream", params={"path": str(proj_root / ".." / "secret.mp4")}
+    ).status_code == 403
+    # 允许目录内不存在的文件仍是 404
+    assert client.get(
+        "/api/media/stream", params={"path": str(proj_root / "missing.mp4")}
+    ).status_code == 404
 
     if not cutter._which("ffmpeg"):
         return
