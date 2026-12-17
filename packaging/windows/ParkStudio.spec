@@ -13,6 +13,7 @@ datas = [
     (os.path.join(PKG, "static"), os.path.join("park_studio", "static")),
     (os.path.join(PKG, "bundled_catalog"), os.path.join("park_studio", "bundled_catalog")),
     (os.path.join(ROOT, "LICENSE"), "."),
+    (os.path.join(ROOT, "NOTICE"), "."),
 ]
 
 hiddenimports = [
@@ -34,7 +35,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["mlx_whisper", "mlx", "tkinter"],
+    excludes=["mlx_whisper", "mlx", "tkinter"],  # faster-whisper/yt-dlp 若构建环境已装则一并打包，未装则界面给中文指引
     noarchive=False,
 )
 pyz = PYZ(a.pure)

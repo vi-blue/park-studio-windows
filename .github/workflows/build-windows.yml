@@ -1,12 +1,24 @@
 # Park Studio Windows .exe 构建（GitHub Actions windows-latest + PyInstaller）
 # 用法：把本仓库推到 GitHub 后，在 Actions 页手动运行本 workflow，
-# 或打 v* tag 触发；产出 ParkStudio-windows.zip 作为 artifact 下载。
+# 或打 v* tag 触发；产出 ParkStudio-windows.zip 作为 artifact 下载，
+# v* tag 时同时发 Release 并附 zip。真机构建结果待真机验证。
 name: build-windows
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
 
 jobs:
   build:
@@ -16,11 +28,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
       - name: Install deps + PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install .
-          pip install "pyinstaller>=6.0"
+          pip install "pyinstaller>=6.0" "pytest>=8.0" "yt-dlp>=2024.0"
+      - name: Run tests
+        run: python -m pytest -q
       - name: Build exe (PyInstaller)
         run: pyinstaller packaging/windows/ParkStudio.spec --noconfirm
       - name: Smoke test exe
@@ -40,13 +55,17 @@ jobs:
           Write-Host "health OK"
       - name: Zip artifact
         shell: pwsh
-        run: Compress-Archive -Path dist/ParkStudio -DestinationPath ParkStudio-windows.zip
+        run: |
+          if (-not (Test-Path "dist/ParkStudio/ParkStudio.exe")) { throw "ParkStudio.exe missing" }
+          Compress-Archive -Path dist/ParkStudio -DestinationPath ParkStudio-windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: ParkStudio-windows
           path: ParkStudio-windows.zip
+          retention-days: 30
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ParkStudio-windows.zip
+          generate_release_notes: true
