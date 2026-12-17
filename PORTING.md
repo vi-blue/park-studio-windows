@@ -39,3 +39,9 @@
 - Linux 本机：venv 安装成功；`pytest tests -q` 69 passed；服务冒烟 `/api/health` ok、首页 HTTP 200；`doctor` 正常输出中文体检。
 - 静态校验：PyInstaller spec / launcher 语法解析、workflow YAML 解析、.bat GBK 解码与 CRLF、Windows 浏览器候选路径模拟。
 - 未验证：真 Windows 机器上的 .bat 双击、.exe 构建与运行、12 平台真实登录发布（需在 Windows 上跑 `构建Windows-exe.bat` 或 GitHub Actions 后实测）。
+
+## v0.6.1-windows.1 完善记录（2026-12-17）
+
+按四阶段完善：.bat 加固（端口检查/引号/镜像回退/自启包装脚本）、launcher 防重复启动与健康等待、workflow 加测试与 Release 权限、faster-whisper 模型配置与下载提示、ffmpeg/CDP 中文指引、封面字体回退与 drawtext 转义、README/CHANGELOG 与 wincompat 单元测试。详见 CHANGELOG.md。
+
+更正：上文「pytest 69 passed」为移植当时记录；2026-12-17 复测基线为 68 passed + 1 failed（旧测试读取已被移除的 macOS Swift 壳文件），阶段四已适配该测试并新增 wincompat 测试，最终数字以仓库最新 pytest 输出为准。

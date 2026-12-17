@@ -60,8 +60,10 @@ PyInstaller 不能跨平台编译，Windows .exe 必须在 Windows 上构建：
 ## 常见报错
 
 - **没找到 Python**：装 Python 3.11+ 并勾选 Add to PATH，装完重新双击启动文件。
-- **依赖安装失败**：网络问题，换网络/开代理后重新双击，会自动续装。
-- **端口 8792 被占用**：先关掉之前开着的 Park Studio 黑窗口；还不行就把启动命令改端口（问 Muse）。
+- **依赖安装失败**：启动脚本会自动换国内镜像重试一次；仍失败多半是网络问题，换网络/开代理后重新双击，会自动续装，不要删 `.venv`。
+- **转写首次很慢**：faster-whisper 首次自动下载 small 模型（约数百 MB），保持联网等待；网络慢可在配置把 `transcribeModel` 改为 `tiny`/`base`。
+- **平台登录态失效**：点该平台「去登录」重新扫码，不要删 `%LOCALAPPDATA%\ParkStudio\chrome-profile`（待真机验证）。
+- **端口 8792 被占用**：启动脚本会先检查——已有 Park Studio 在运行就直接打开浏览器；被其他程序占用会中文报错并停留窗口，按提示用 `netstat -ano | findstr :8792` 查占用进程，关掉后重试。
 - **剪辑提示缺 ffmpeg**：`winget install Gyan.FFmpeg` 后重开启动窗口，再跑 `环境自检.bat` 确认。
 - **发布时浏览器没弹出**：确认装了 Chrome 或 Edge 能正常打开；跑 `环境自检.bat` 看浏览器一行。
 - **杀毒软件拦截 .bat/.exe**：本包是开源 Python 程序，.bat 内容可右键编辑查看；PyInstaller 打的 exe 偶有误报，加入信任即可。

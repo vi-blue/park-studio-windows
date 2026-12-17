@@ -29,12 +29,15 @@ def test_v051_zero_fake_data_and_no_hardcoded_dev_paths(tmp_path: Path, monkeypa
     repo = Path(__file__).resolve().parents[1]
     ops_js = (repo / "src/park_studio/static/js/pages-ops.js").read_text(encoding="utf-8")
     data_js = (repo / "src/park_studio/static/js/data.js").read_text(encoding="utf-8")
-    swift_src = (repo / "desktop/macos/ParkStudioApp.swift").read_text(encoding="utf-8")
+    swift_path = repo / "desktop/macos/ParkStudioApp.swift"
+    swift_src = swift_path.read_text(encoding="utf-8") if swift_path.is_file() else ""
+    launcher_src = (repo / "packaging/windows/launcher.py").read_text(encoding="utf-8")
 
     assert "538,780" not in ops_js
     assert "老麦聊AI" not in data_js
     assert "周洋帆" not in data_js
     assert "work/park-studio/src" not in swift_src
+    assert "work/park-studio/src" not in launcher_src
     assert (repo / "src/park_studio/static/img/previews/hub.png").is_file()
     assert (repo / "src/park_studio/static/img/previews/review.png").is_file()
 

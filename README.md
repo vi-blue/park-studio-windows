@@ -48,3 +48,36 @@ park-studio serve    # http://127.0.0.1:8792
 ## 许可证
 
 MIT。原项目 © 2026 Park (zinan92)，Windows 移植改动同为 MIT 发布。打包工具 PyInstaller 为 GPL-2.0-or-later（带 bootloader 例外条款，允许分发打包产物）；GitHub Actions 为 GitHub 托管服务。备选打包工具 Briefcase（beeware/briefcase，BSD-3-Clause）可产 MSI，本仓库未采用，避免双线维护。
+
+## 界面截图
+
+![中控](docs/screenshots/07-dashboard-full.jpg)
+
+![选题](docs/screenshots/01-topics.jpg)
+
+![剪辑](docs/screenshots/02-cut.jpg)
+
+![发布](docs/screenshots/03-publish.jpg)
+
+> 截图来自原版界面，Windows 版界面一致；Windows 真机截图待真机验证后补充。
+
+## 常见报错 FAQ
+
+- **没找到 Python / 版本低于 3.11**：到 python.org 装 Python 3.11+，勾选 Add python.exe to PATH，装完重新双击 `启动ParkStudio.bat`。
+- **依赖安装失败**：启动脚本会自动换国内镜像重试一次；仍失败多半是网络问题，换网络或开代理后重新双击，会自动续装，不要删 `.venv`。
+- **端口 8792 被占用**：若已有 Park Studio 在运行，启动脚本会直接打开浏览器；若被其他程序占用会中文报错并停留窗口，按提示用 `netstat -ano | findstr :8792` 查占用进程，关掉后重试。
+- **剪辑提示缺 ffmpeg**：PowerShell 运行 `winget install Gyan.FFmpeg`，装完重开启动窗口，再双击 `环境自检.bat` 确认。
+- **转写首次很慢**：faster-whisper 首次使用自动下载 small 模型（约数百 MB），保持联网耐心等待；网络慢可在配置把 `transcribeModel` 改为 `tiny`/`base`。
+- **平台提示未登录/登录态失效**：登录态保存在 `%LOCALAPPDATA%\ParkStudio\chrome-profile`，点该平台「去登录」重新扫码即可，不要删资料目录；Cookies 通常需每 1–3 天维护（待真机验证）。
+- **杀毒软件拦截 .bat/.exe**：本仓库开源，.bat 可右键编辑查看；PyInstaller 打包的 exe 偶有误报，加入信任即可。
+
+## 待真机验证清单
+
+以下均未在真实 Windows 机器上实测，标注待真机验证：6 个 .bat 双击全流程（含中文/空格路径）、开机自启任务注册、PyInstaller .exe 构建与运行、GitHub Actions windows-latest 构建、12 平台扫码登录与自动填表发布、faster-whisper 模型下载与转写速度、封面 drawtext 字体路径转义。已在 Linux 验证：pytest 全量、服务冒烟 `/api/health` 与首页、spec/launcher 语法、workflow YAML、.bat GBK+CRLF。
+
+## 仓库简介与 Topics 建议
+
+- 简介：`Park Studio Windows 版 — 本地 AI 内容生产线，选题/写稿/剪辑/12 平台发布全在本机（zinan92/park-studio 的 Windows 移植，MIT）`
+- Topics：`windows`、`ai-agent`、`content-creation`、`multi-platform`、`fastapi`、`mcp`、`pyinstaller`、`douyin`、`xiaohongshu`
+
+版本记录见 [CHANGELOG.md](CHANGELOG.md)。
