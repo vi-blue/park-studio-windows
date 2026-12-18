@@ -319,8 +319,8 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 .tag:focus .nameplate,.tag.front .nameplate,.tag:hover .nameplate{max-width:155px;transform:translateX(var(--label-shift,0px));font-size:11px}
 .tag.fresh{z-index:999!important;animation:hang .76s cubic-bezier(.22,.7,.3,1) both}
 @keyframes hang{0%{transform:translateY(-14px) scale(.8);opacity:0}55%{transform:translateY(6px) scale(1.08);opacity:1}76%{transform:translateY(-4px)}100%{transform:translateY(0) scale(1);opacity:1}}
-@keyframes sway{from{transform:rotate(calc(var(--sway,5deg)*-1))}to{transform:rotate(var(--sway,5deg))}}
-@keyframes swayGentle{from{transform:rotate(calc(var(--sway,5deg)*-.35))}to{transform:rotate(calc(var(--sway,5deg)*.35))}}
+@keyframes sway{from{transform:rotate(calc(var(--sway,9deg)*-1))}to{transform:rotate(var(--sway,9deg))}}
+@keyframes swayGentle{from{transform:rotate(calc(var(--sway,9deg)*-.5))}to{transform:rotate(calc(var(--sway,9deg)*.5))}}
 @media(prefers-reduced-motion:reduce){.tag.fresh{animation:none}.swing{animation:swayGentle calc(var(--sway-dur,3.8s)*1.8) ease-in-out infinite alternate}}
 .light,.star{position:absolute;display:block;background:#fff9ca;border-radius:100%;width:6px;height:6px;box-shadow:0 0 7px 4px #ffd45c,0 0 23px 12px #ff9b28;animation:pulse 1.5s infinite alternate}
 .star{font-size:32px;color:#fff5ae;text-shadow:0 0 12px gold;width:auto;height:auto;background:none;box-shadow:none;left:60%;top:12%}
@@ -535,7 +535,7 @@ function ornaments(mode){
       el=document.createElement('button');
       el.className='tag';
       el.innerHTML='<span class="swing"><span class="charm" aria-hidden="true"><span class="shape"><i></i></span></span><span class="nameplate"></span></span>';
-      el.firstChild.style.animationDelay=-(index%13)*.37+'s';el.firstChild.style.setProperty('--sway',(4.2+((index*37)%10)*.22).toFixed(2)+'deg');el.firstChild.style.setProperty('--sway-dur',(3.2+((index*53)%10)*.16).toFixed(2)+'s');
+      el.firstChild.style.animationDelay=-(index%13)*.37+'s';el.firstChild.style.setProperty('--sway',(8+((index*37)%10)*.22).toFixed(2)+'deg');el.firstChild.style.setProperty('--sway-dur',(3.2+((index*53)%10)*.16).toFixed(2)+'s');
       el.onfocus=()=>raiseTag(el);
       el.onblur=()=>{if(front===el)raiseTag(null)};
       el.onclick=e=>{e.stopPropagation();raiseTag(el);list(m.id)};
