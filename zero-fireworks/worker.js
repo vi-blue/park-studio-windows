@@ -1,10 +1,10 @@
 // 零点旋转木马 v4.2 · CSS 3D 真旋转（preserve-3d 转台匀速 rotateY，马车/长椅/茶杯座齐全，鬃毛统一浅蓝，画面做减法）
 // v4.1：主图 /assets/carousel.webp 内嵌保留作海报场景与分享图
 // v3.9：旋转木马主题：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
-// v3.7：跨年小窝可进入房间，固定室内场景，房主摆家具（沙发/抱枕/玩偶等 12 种），布置存服务器。
+// v4.3：去掉小窝功能（外观/房间/家具前端全移除，服务端 nest 接口保留兼容）；首屏直达全屏旋转木马场景，点按钮再输名字建。
 // v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
 // v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
-// 「我的旋转木马」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
+// 「我的旋转木马」为默认入口、6 位木马号串门（老房间自动补门牌）。
 // 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
 // 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
@@ -85,7 +85,7 @@ async function sha256(text) {
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 function randDoorCode() {
-  // 6 位房门号：数字+字母混排、避开易混字符，好记好输
+  // 6 位木马号：数字+字母混排、避开易混字符，好记好输
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const buf = new Uint8Array(6);
   crypto.getRandomValues(buf);
@@ -96,7 +96,7 @@ function randDoorCode() {
 function normalizeDoorCode(code) {
   return String(code == null ? '' : code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
 }
-// 给房间分配唯一房门号并写索引 door:<code> -> roomId（KV 无事务，靠生成后查索引重试）
+// 给房间分配唯一木马号并写索引 door:<code> -> roomId（KV 无事务，靠生成后查索引重试）
 async function assignDoorCode(env, room) {
   for (let i = 0; i < 20; i++) {
     const code = randDoorCode();
@@ -163,7 +163,7 @@ async function getRoom(env, id, now) {
   if (raw) {
     const room = JSON.parse(raw);
     if (!room.square) {
-      // 老房间自动补房门号与小窝风格，补完写回
+      // 老房间自动补木马号与小窝风格，补完写回
       let dirty = false;
       if (!room.doorCode) { await assignDoorCode(env, room); dirty = true; }
       else if (!(await env.MESSAGES.get('door:' + room.doorCode))) {
@@ -220,7 +220,7 @@ async function handleApi(request, env, url) {
 
   if (url.pathname === '/api/health') return json({ ok: true, now, unlockAt: unlock, unlocked });
 
-  // POST /api/rooms  建我的旋转木马（主人码服务端生成只存哈希；同时生成房门号与小窝）
+  // POST /api/rooms  建我的旋转木马（主人码服务端生成只存哈希；同时生成木马号与小窝）
   if (request.method === 'POST' && url.pathname === '/api/rooms') {
     if (!(await rateLimit(env, request, 'room', 20))) return json({ error: '建得太频繁了，稍后再试' }, 429);
     const body = await readJson(request);
@@ -234,15 +234,15 @@ async function handleApi(request, env, url) {
     return json({ id, owner, ownerCode, doorCode: room.doorCode, nestStyle: room.nestStyle, nestFurniture: room.nestFurniture, unlockAt: unlock });
   }
 
-  // GET /api/door/:code  按房门号串门（限频防枚举）
+  // GET /api/door/:code  按木马号串门（限频防枚举）
   if (request.method === 'GET' && parts.length === 3 && parts[1] === 'door') {
     if (!(await rateLimit(env, request, 'door', 20))) return json({ error: '输太多次了，歇一会儿再串门' }, 429);
     const code = normalizeDoorCode(parts[2]);
-    if (code.length !== 6) return json({ error: '房门号是 6 位，再核对一下' }, 400);
+    if (code.length !== 6) return json({ error: '木马号是 6 位，再核对一下' }, 400);
     const roomId = await env.MESSAGES.get('door:' + code);
-    if (!roomId) return json({ error: '没找到这个房门号，再核对一下' }, 404);
+    if (!roomId) return json({ error: '没找到这个木马号，再核对一下' }, 404);
     const room = await getRoom(env, roomId, now);
-    if (!room || room.square) return json({ error: '没找到这个房门号，再核对一下' }, 404);
+    if (!room || room.square) return json({ error: '没找到这个木马号，再核对一下' }, 404);
     return json({ id: room.id, owner: room.owner, doorCode: room.doorCode, nestStyle: room.nestStyle || 'warm', nestFurniture: publicFurniture(room) });
   }
 
@@ -2092,7 +2092,7 @@ const HTML = `<!DOCTYPE html>
       background: rgba(13,20,44,0.72); border: 1px solid rgba(251,191,36,0.45); font-size: 13px; }
     #heroMilestone { margin-top: 7px; font-size: 12px; color: #cbd5e1; text-shadow: 0 1px 8px rgba(0,0,0,0.9); }
     #homeCreate { margin-top: 16px; pointer-events: auto; display: none; flex-direction: column; gap: 10px; align-items: center; }
-    body.view-home #homeCreate { display: flex; }
+    body.create-open #homeCreate { display: flex; }
     #homeCreate input { width: min(320px, 86vw); text-align: center; font-size: 16px; padding: 12px; border-radius: 14px; }
     #homeCreateBtn { width: min(320px, 86vw); padding: 14px; font-size: 17px; border-radius: 14px; }
     #squareEntry { background: transparent; border: none; color: #94a3b8; font-size: 13px; text-decoration: underline; }
@@ -2204,77 +2204,19 @@ const HTML = `<!DOCTYPE html>
     .wish-photo { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 14px; margin: 10px 0; }
     .room-item img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 
-    /* ===== v3.5：跨年小窝 / 房门号 / 声音开关 / 海报邀请 ===== */
+    /* ===== 木马号 / 声音开关 / 海报邀请 ===== */
     #soundToggleBtn { position: fixed; top: 12px; right: 76px; z-index: 13; padding: 6px 12px;
       border-radius: 999px; background: rgba(13,20,44,0.55); border: 1px solid var(--border);
       color: var(--muted); font-size: 12px; }
     body.view-square #bottomPanel { display: flex; }
-    body.view-square #nest { display: none; }
-    #nest { --nest-light: #fcd34d; --nest-wall: #f3e2c7; --nest-roof: #b84a39;
-      display: flex; flex-direction: column; align-items: center; gap: 4px;
-      padding: 6px 10px 8px; border-radius: 16px;
-      background: rgba(10,16,36,0.55); border: 1px solid var(--border); backdrop-filter: blur(10px); }
-    #nest[data-style="pink"] { --nest-light: #f9a8d4; --nest-wall: #f7e3e0; --nest-roof: #c25e7e; }
-    #nest[data-style="blue"] { --nest-light: #bae6fd; --nest-wall: #e3ecf7; --nest-roof: #4a6fa5; }
-    #nest[data-style="green"] { --nest-light: #bbf7d0; --nest-wall: #e6f0dd; --nest-roof: #4c7a57; }
-    #nestSvg { width: min(210px, 56vw); height: auto; display: block; }
-    #nestSvg .nest-wall { fill: var(--nest-wall); }
-    #nestSvg .nest-roof { fill: var(--nest-roof); }
-    #nestSvg .nest-light { fill: var(--nest-light); filter: drop-shadow(0 0 6px var(--nest-light)); }
-    #nestSvg .nest-door { fill: #1f2937; stroke: var(--nest-light); stroke-width: 1.5; }
-    #nestSvg .nest-smoke { fill: rgba(226,232,240,0.55); animation: nestSmoke 3s ease-in-out infinite alternate; }
-    @keyframes nestSmoke { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-5px); opacity: 0.9; } }
-    #nestInfo { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-    #doorPlate { font-size: 19px; font-weight: 800; letter-spacing: 3px; color: #fde68a;
-      padding: 3px 12px; border-radius: 10px; border: 1px solid rgba(251,191,36,0.55);
-      background: rgba(69,26,3,0.55); font-variant-numeric: tabular-nums; }
-    #nestStyles { display: none; gap: 6px; }
-    body.is-owner #nestStyles { display: flex; }
-    #nestStyles button { padding: 6px 10px; font-size: 12px; border-radius: 999px; }
-    #nestStyles button.active { border-color: var(--gold); color: #fde68a; }
+    body.view-square #doorCard, body.view-home #doorCard { display: none; }
+    #doorCard { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; }
     #visitRow { display: flex; gap: 6px; width: 100%; }
     #doorInput { flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;
       text-transform: uppercase; padding: 10px; border-radius: 12px; min-width: 0; }
     #visitBtn { padding: 10px 18px; font-size: 15px; font-weight: 700; border-radius: 12px; }
     #savePosterBtn { width: 100%; padding: 18px; font-size: 20px; font-weight: 800; border-radius: 16px; }
     .poster-hint { text-align: center; font-size: 14px; color: #fde68a; margin: 4px 0 10px; }
-    /* ===== v3.7：可进入的小窝房间 / 家具 ===== */
-    #enterNestBtn { width: 100%; padding: 13px; font-size: 17px; font-weight: 800;
-      border-radius: 14px; }
-    #nestSvg { cursor: pointer; }
-    #nestRoom { position: fixed; inset: 0; z-index: 16; display: none;
-      flex-direction: column; align-items: center;
-      background: linear-gradient(180deg, #141b3d 0%, #1d2148 55%, #2a2140 100%);
-      padding: 14px 12px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; }
-    #nestRoom.open { display: flex; }
-    #nestRoomTitle { font-size: 21px; font-weight: 800; margin: 2px 0 2px; text-align: center; }
-    #nestRoomHint { font-size: 13px; color: #fde68a; min-height: 18px; text-align: center; }
-    #roomScene { width: min(430px, 96vw); height: auto; display: block; margin: 4px auto 0;
-      border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,0.45); }
-    #roomScene .furniture { cursor: pointer; transform-box: fill-box; transform-origin: 50% 90%; }
-    #roomScene .furn-bounce { animation: furnBounce 0.55s ease; }
-    #roomScene .furn-sway { animation: furnSway 0.8s ease; }
-    @keyframes furnBounce { 0%{transform:translateY(0) scale(1,1);} 35%{transform:translateY(-7px) scale(1.03,0.96);} 65%{transform:translateY(2px) scale(0.98,1.03);} 100%{transform:translateY(0) scale(1,1);} }
-    @keyframes furnSway { 0%{transform:rotate(0);} 25%{transform:rotate(-7deg);} 55%{transform:rotate(6deg);} 80%{transform:rotate(-3deg);} 100%{transform:rotate(0);} }
-    #roomScene .flame { transform-box: fill-box; transform-origin: 50% 100%;
-      animation: flameFlicker 0.9s ease-in-out infinite alternate; }
-    @keyframes flameFlicker { from{transform:scale(1,0.92);} to{transform:scale(1.06,1.1);} }
-    #roomScene .win-fw { animation: winFw 2.6s ease-in-out infinite alternate; }
-    @keyframes winFw { from{opacity:0.45;} to{opacity:1;} }
-    #nestRoomBtns { width: min(430px, 96vw); display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
-    #nestRoomBtns button { padding: 16px; font-size: 18px; font-weight: 800; border-radius: 15px; }
-    #nestRoomBtns .row2 { display: flex; gap: 9px; }
-    #nestRoomBtns .row2 button { flex: 1; padding: 13px; font-size: 16px; }
-    #furnitureBar { width: min(430px, 96vw); display: none; margin-top: 10px; padding: 12px;
-      border-radius: 16px; background: rgba(10,16,36,0.72); border: 1px solid var(--border); }
-    #furnitureBar.open { display: block; }
-    #furnitureBar .bar-title { font-size: 14px; color: #fde68a; margin-bottom: 9px; text-align: center; }
-    #furnitureGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    #furnitureGrid button { padding: 10px 2px 8px; font-size: 13px; border-radius: 12px;
-      display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    #furnitureGrid button .fic { font-size: 23px; line-height: 1.1; }
-    #furnitureGrid button.on { border-color: var(--gold); color: #fde68a;
-      background: rgba(251,191,36,0.16); }
 
 
     /* ===== v3.8 萌系治愈视觉大改版 ===== */
@@ -2320,7 +2262,7 @@ const HTML = `<!DOCTYPE html>
     #heroMilestone { color: #dbe7ff; font-weight: 600; }
     #homeHint { font-family: "Songti SC", "STSong", serif; font-size: 19px; color: #fdf6e3; }
     /* 奶白圆角卡片统一 */
-    .composer, .modal-box, #furnitureBar {
+    .composer, .modal-box {
       background: linear-gradient(180deg, #fffdf6, var(--cream));
       color: var(--ink); border: 2px solid #f0dcae; border-radius: 26px;
       box-shadow: var(--card-shadow);
@@ -2342,7 +2284,7 @@ const HTML = `<!DOCTYPE html>
     /* 按钮：金色渐变主按钮 + 奶白描边次按钮 + 按压回弹 + 呼吸光晕 */
     button { transition: transform 0.16s cubic-bezier(0.34, 1.8, 0.5, 1), box-shadow 0.2s ease, background 0.2s ease; }
     button:active { transform: scale(0.94); }
-    button.primary, #homeCreateBtn, #submitBtn, #savePosterBtn, #enterNestBtn, #visitBtn {
+    button.primary, #homeCreateBtn, #submitBtn, #savePosterBtn, #visitBtn {
       background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
       color: #5b3a08; border: 2px solid #ffe3a1; font-weight: 800;
       box-shadow: 0 10px 26px rgba(245, 166, 35, 0.42), inset 0 1px 0 rgba(255,255,255,0.75);
@@ -2352,7 +2294,7 @@ const HTML = `<!DOCTYPE html>
       0%, 100% { box-shadow: 0 10px 26px rgba(245,166,35,0.42), 0 0 0 0 rgba(255,214,107,0.45); }
       50% { box-shadow: 0 12px 30px rgba(245,166,35,0.55), 0 0 0 9px rgba(255,214,107,0); }
     }
-    .dual-btns button.sub-action, #nestRoomBtns .sub-action, .modal-actions button:not(.primary):not(.plain) {
+    .dual-btns button.sub-action, .modal-actions button:not(.primary):not(.plain) {
       background: rgba(253, 248, 236, 0.94); color: var(--ink);
       border: 2px solid #f0dcae; font-weight: 700;
       box-shadow: 0 8px 20px rgba(3,8,30,0.35);
@@ -2391,36 +2333,6 @@ const HTML = `<!DOCTYPE html>
       border-radius: 20px; padding: 16px 20px; width: auto; max-width: 86vw;
       font-size: 15px; line-height: 1.7; backdrop-filter: blur(6px);
     }
-    /* 小窝卡片奶白化 */
-    #nest {
-      background: linear-gradient(180deg, rgba(253,248,236,0.96), rgba(255,243,217,0.94));
-      border: 2px solid #f0dcae; border-radius: 24px; box-shadow: var(--card-shadow);
-      padding: 10px 14px 12px; gap: 7px;
-    }
-    #nestSvg { width: min(300px, 76vw); }
-    #nestInfo { color: var(--ink); font-weight: 800; }
-    #doorPlate {
-      background: #fffdf6; color: #b45309; border: 2px solid #e7c98a;
-      box-shadow: inset 0 2px 5px rgba(138,109,59,0.15);
-    }
-    #nestStyles button {
-      background: #fffdf6; color: var(--ink-soft); border: 2px solid #ecd9ac; font-weight: 700;
-    }
-    #nestStyles button.active { background: var(--cream-2); color: #b45309; border-color: var(--gold-2); }
-    /* 小窝房间：暖色墙面氛围 + 奶白家具栏 */
-    #nestRoom {
-      background:
-        radial-gradient(ellipse 80% 40% at 50% -4%, rgba(255, 190, 120, 0.35), transparent 60%),
-        linear-gradient(180deg, #2a2148 0%, #3a2c58 52%, #4a3358 100%);
-    }
-    #nestRoomTitle { font-family: "Songti SC", "STSong", serif; color: #fdf6e3; letter-spacing: 1px; }
-    #roomScene { border: 4px solid #fdf8ec; border-radius: 24px; box-shadow: var(--card-shadow); }
-    #furnitureBar .bar-title { color: #b45309; font-weight: 800; }
-    #furnitureGrid button {
-      background: #fffdf6; color: var(--ink); border: 2px solid #ecd9ac; font-weight: 700;
-      border-radius: 16px; box-shadow: 0 4px 10px rgba(138,109,59,0.14);
-    }
-    #furnitureGrid button.on { background: var(--cream-2); border-color: var(--gold-2); color: #b45309; }
     /* 谁来过列表奶白卡 */
     .room-board {
       background: linear-gradient(180deg, #fffdf6, var(--cream)); color: var(--ink);
@@ -2430,7 +2342,7 @@ const HTML = `<!DOCTYPE html>
     /* 动效守卫：系统减少动态时停动画 */
     @media (prefers-reduced-motion: reduce) {
       .ornament, .snowflake, #skyDecor .star, #skyDecor .moon-halo,
-      button.primary, #roomScene .flame, #roomScene .win-fw, .nest-smoke { animation: none !important; }
+      button.primary { animation: none !important; }
     }
 
     /* ===== v3.8 页面结构：胶囊条/大标题/锁条/底部奶白操作卡 ===== */
@@ -2455,8 +2367,6 @@ const HTML = `<!DOCTYPE html>
       border: 2px solid #f0dcae; border-radius: 30px; box-shadow: var(--card-shadow);
       padding: 12px 16px 16px; gap: 8px;
     }
-    #nest { background: transparent; border: none; box-shadow: none; padding: 0; }
-    #nestSvg { width: min(330px, 82vw); }
     .dual-btns button.main-action { border-radius: 18px; }
     #homeCreate {
       background: linear-gradient(180deg, #fffdf6, var(--cream));
@@ -2595,6 +2505,7 @@ const HTML = `<!DOCTYPE html>
     #wishSign b { color: #ffd66b; font-size: 18px; }
     #wishSign::before { content: ''; position: absolute; left: 50%; top: -14px; width: 6px; height: 14px;
       background: #6d4423; transform: translateX(-50%); border-radius: 3px; }
+    #doorPlate { background: #fffdf6; color: #b45309; border: 2px solid #e7c98a; box-shadow: inset 0 2px 5px rgba(138,109,59,0.15); }
     .steps3 { display: flex; align-items: center; justify-content: center; gap: 7px;
       color: var(--ink-soft); font-size: 13px; font-weight: 700; padding: 2px 0 4px; }
     .steps3 .step-num { display: inline-grid; place-items: center; width: 19px; height: 19px;
@@ -2614,6 +2525,12 @@ const HTML = `<!DOCTYPE html>
       border-bottom: 1px dashed #ecd9ac; font-size: 15px; }
     .glory-item .glory-rank { width: 26px; height: 26px; flex: none; display: grid; place-items: center;
       border-radius: 50%; background: #fff3d9; border: 1.5px solid #e7c98a; font-weight: 800; color: #b45309; }
+    /* ===== v4.3 首屏直达主题：全屏场景+标题+倒计时+双大按钮，名字表单点按钮再出 ===== */
+    #homeCreate { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      z-index: 30; display: none; }
+    body.create-open #homeCreate { display: flex; }
+    #homeCreateClose { align-self: flex-end; background: transparent; border: none;
+      color: var(--ink-soft); font-size: 20px; padding: 2px 6px; cursor: pointer; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -2787,7 +2704,7 @@ const HTML = `<!DOCTYPE html>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
   <div id="bigFwBadge">🎠 12 个朋友集齐了，零点旋转木马转起来</div>
-  <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的房门号</div>
+  <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的木马号</div>
   <header id="profileHero">
     <div id="ownerCapsule"><span id="ownerAvatar">零</span><span id="ownerCapsuleText">零点旋转木马</span></div>
     <h1 id="heroTitle">零点旋转木马</h1>
@@ -2795,7 +2712,8 @@ const HTML = `<!DOCTYPE html>
     <div><span id="heroCount">已收到 0 个祝福</span></div>
     <div id="heroMilestone"></div>
     <div id="homeCreate">
-      <div id="homeHint">朋友给你留的话，零点一起打开</div>
+      <button type="button" id="homeCreateClose" aria-label="关闭">✕</button>
+      <div id="homeHint">写下你的名字，建一座自己的旋转木马</div>
       <input id="homeNameInput" type="text" maxlength="12" placeholder="你的名字" />
       <button id="homeCreateBtn" class="primary">建我的旋转木马</button>
       <button id="squareEntry">去广场看看</button>
@@ -2803,75 +2721,10 @@ const HTML = `<!DOCTYPE html>
     </div>
   </header>
   <div id="bottomPanel">
-    <div id="nest" data-style="warm">
-      <svg id="nestSvg" viewBox="0 0 300 168" aria-label="跨年小窝">
-        <defs>
-          <radialGradient id="winGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.95"/>
-            <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
-          </radialGradient>
-          <g id="nestPine">
-            <rect x="-2.4" y="-10" width="4.8" height="10" rx="2" fill="#5b3a29"/>
-            <path d="M0 -86 L22 -42 L-22 -42 Z" fill="#1d3a5f"/>
-            <path d="M0 -64 L28 -16 L-28 -16 Z" fill="#24466e"/>
-            <path d="M0 -40 L33 4 L-33 4 Z" fill="#2c5282"/>
-            <g fill="#eef4fb"><circle cx="-17" cy="-41" r="6"/><circle cx="0" cy="-44" r="7"/><circle cx="17" cy="-41" r="6"/><circle cx="-24" cy="-15" r="7"/><circle cx="0" cy="-19" r="8"/><circle cx="24" cy="-15" r="7"/><circle cx="-28" cy="3" r="8"/><circle cx="0" cy="0" r="9"/><circle cx="28" cy="3" r="8"/><circle cx="0" cy="-86" r="5"/></g>
-          </g>
-          <g id="nestLantern">
-            <circle r="17" fill="url(#winGlow)"/>
-            <line x1="0" y1="-22" x2="0" y2="-11" stroke="#5b3a29" stroke-width="2.4"/>
-            <ellipse cy="0" rx="10" ry="11" fill="#f6c453" stroke="#b45309" stroke-width="2"/>
-            <ellipse cy="0" rx="5" ry="11" fill="none" stroke="rgba(180,83,9,0.55)" stroke-width="1.6"/>
-            <rect x="-5" y="-14" width="10" height="4" rx="2" fill="#92400e"/>
-            <rect x="-5" y="10" width="10" height="4" rx="2" fill="#92400e"/>
-            <line x1="0" y1="14" x2="0" y2="21" stroke="#dc2626" stroke-width="2.6" stroke-linecap="round"/>
-          </g>
-        </defs>
-        <ellipse cx="150" cy="152" rx="142" ry="15" fill="#eef4fb"/>
-        <ellipse cx="118" cy="146" rx="104" ry="12" fill="#ffffff"/>
-        <use href="#nestPine" transform="translate(30 148) scale(0.92)"/>
-        <use href="#nestPine" transform="translate(270 148) scale(-0.92 0.92)"/>
-        <circle class="nest-smoke" cx="212" cy="26" r="7"></circle>
-        <circle class="nest-smoke" cx="222" cy="15" r="5"></circle>
-        <circle class="nest-smoke" cx="233" cy="6" r="3.6"></circle>
-        <rect x="198" y="30" width="17" height="34" rx="3" fill="#8a5a44"/>
-        <rect x="194" y="26" width="25" height="8" rx="3" fill="#ffffff"/>
-        <rect class="nest-wall" x="72" y="76" width="156" height="70" rx="9"></rect>
-        <rect x="72" y="76" width="156" height="70" rx="9" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
-        <polygon class="nest-roof" points="52,82 150,26 248,82"></polygon>
-        <path d="M52 82 L150 26 L248 82 L228 82 L150 40 L72 82 Z" fill="#ffffff"/>
-        <g fill="#ffffff"><circle cx="66" cy="82" r="9"/><circle cx="96" cy="80" r="10"/><circle cx="128" cy="79" r="10"/><circle cx="160" cy="79" r="10"/><circle cx="192" cy="80" r="10"/><circle cx="222" cy="82" r="9"/></g>
-        <circle cx="102" cy="108" r="30" fill="url(#winGlow)"/>
-        <circle cx="198" cy="108" r="30" fill="url(#winGlow)"/>
-        <rect class="nest-light" x="86" y="92" width="32" height="32" rx="7"></rect>
-        <rect class="nest-light" x="182" y="92" width="32" height="32" rx="7"></rect>
-        <path d="M102 92 V124 M86 108 H118 M198 92 V124 M182 108 H214" stroke="#92400e" stroke-width="3.4"/>
-        <rect x="86" y="92" width="32" height="32" rx="7" fill="none" stroke="#92400e" stroke-width="3.4"/>
-        <rect x="182" y="92" width="32" height="32" rx="7" fill="none" stroke="#92400e" stroke-width="3.4"/>
-        <rect x="80" y="124" width="44" height="7" rx="3.5" fill="#ffffff"/>
-        <rect x="176" y="124" width="44" height="7" rx="3.5" fill="#ffffff"/>
-        <path class="nest-door" d="M134 146 V104 a16 16 0 0 1 32 0 V146 Z"></path>
-        <circle class="nest-light" cx="160" cy="124" r="3"></circle>
-        <path d="M138 146 h24" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
-        <use href="#nestLantern" transform="translate(62 104)"/>
-        <use href="#nestLantern" transform="translate(238 104)"/>
-        <g fill="rgba(120,150,190,0.5)">
-          <ellipse cx="128" cy="156" rx="5" ry="2.6" transform="rotate(-18 128 156)"/>
-          <ellipse cx="142" cy="160" rx="5" ry="2.6" transform="rotate(14 142 160)"/>
-          <ellipse cx="158" cy="156" rx="5" ry="2.6" transform="rotate(-14 158 156)"/>
-          <ellipse cx="172" cy="160" rx="5" ry="2.6" transform="rotate(16 172 160)"/>
-        </g>
-      </svg>
-      <div id="nestInfo"><span id="nestTitle">跨年小窝</span><span id="doorPlate">房门号 ------</span></div>
-      <button type="button" id="enterNestBtn" class="primary">进小窝看看</button>
-      <div id="nestStyles">
-        <button type="button" data-style="warm">暖黄灯</button>
-        <button type="button" data-style="pink">粉色灯</button>
-        <button type="button" data-style="blue">蓝色灯</button>
-        <button type="button" data-style="green">绿色灯</button>
-      </div>
+    <div id="doorCard">
+      <span id="doorPlate">木马号 ------</span>
       <div id="visitRow">
-        <input id="doorInput" type="text" maxlength="6" placeholder="输入朋友房门号" autocomplete="off" />
+        <input id="doorInput" type="text" maxlength="6" placeholder="输入朋友木马号" autocomplete="off" />
         <button id="visitBtn" class="primary">串门</button>
       </div>
     </div>
@@ -2908,23 +2761,6 @@ const HTML = `<!DOCTYPE html>
     <div class="bless-recent-title">最近逛过</div>
     <div id="recentList"></div>
     <button type="button" id="copyDoorCodeBtn">复制当前木马号</button>
-  </div>
-
-  <div id="nestRoom">
-    <div id="nestRoomTitle">跨年小窝</div>
-    <div id="nestRoomHint"></div>
-    <svg id="roomScene" viewBox="0 0 400 520" aria-label="小窝房间"></svg>
-    <div id="nestRoomBtns">
-      <button type="button" id="roomGiveBtn" class="primary main-action">给 TA 挂个祝福</button>
-      <div class="row2">
-        <button type="button" id="decorateBtn" class="sub-action" style="display:none;">布置小窝</button>
-        <button type="button" id="roomBackBtn" class="sub-action">回旋转木马</button>
-      </div>
-    </div>
-    <div id="furnitureBar">
-      <div class="bar-title">点一下摆上，再点一下收起；点房间里的家具能换颜色</div>
-      <div id="furnitureGrid"></div>
-    </div>
   </div>
 
   <div id="stage-layer"></div>
@@ -3066,8 +2902,6 @@ const HTML = `<!DOCTYPE html>
   let roomOwnerName = '';
   let roomCount = 0;
   let roomDoorCode = '';
-  let roomNestStyle = 'warm';
-  let roomNestFurniture = [{ type: 'sofa', color: 0 }, { type: 'rug', color: 0 }, { type: 'fireplace', color: 0 }]; // 默认预摆沙发+地毯+壁炉
   let viewMode = currentRoom ? 'room' : 'home'; // home=建我的旋转木马 room=旋转木马主页 square=广场（次要入口）
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
@@ -3120,8 +2954,6 @@ const HTML = `<!DOCTYPE html>
       const d = await api('/api/rooms/' + encodeURIComponent(scopeId()));
       roomOwnerName = d.owner || '';
       roomDoorCode = d.doorCode || '';
-      roomNestStyle = d.nestStyle || 'warm';
-      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
       roomCount = (d.count != null ? d.count : (d.messages || []).length);
       serverUnlocked = !!d.unlocked;
       wishesCache = (d.messages || []).map(m => ({
@@ -3260,10 +3092,16 @@ const HTML = `<!DOCTYPE html>
     const owner = viewMode === 'room' && isCurrentUserOwner();
     document.body.classList.toggle('is-owner', owner);
     if (viewMode === 'home') {
-      title.innerHTML = '建一座<span class="gold">旋转木马</span><br/>等朋友来挂祝福';
+      // 首屏直达主题：全屏场景+标题+倒计时+双大按钮，不先填名字表单
+      title.innerHTML = '我的跨年<span class="gold">旋转木马</span>';
       cnt.textContent = '朋友给你留的话，零点一起打开';
       ms.textContent = '';
-      document.getElementById('dualBtns').style.display = 'none';
+      document.getElementById('dualBtns').style.display = 'flex';
+      giveBtn.textContent = '写下新年心愿';
+      giveBtn.className = 'primary main-action'; giveBtn.style.order = '1';
+      inviteBtn.textContent = '建我的旋转木马';
+      inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
+      whoBtn.style.display = 'none';
     } else if (viewMode === 'room') {
       title.innerHTML = owner
         ? '来给我的旋转木马<br/>挂个<span class="gold">祝福</span>吧'
@@ -3299,27 +3137,18 @@ const HTML = `<!DOCTYPE html>
       inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
       whoBtn.style.display = 'none';
     }
+    document.getElementById('posterSmall').style.display = viewMode === 'home' ? 'none' : '';
     document.getElementById('wishSignCount').textContent = viewMode === 'room' ? roomCount : 0;
-    renderNest(owner);
-    if (viewMode !== 'room') closeNestRoom();
-    else if (document.getElementById('nestRoom').classList.contains('open')) renderNestRoom();
+    renderDoorPlate();
     document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
     document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
     document.body.classList.toggle('ms-bigfw', viewMode === 'room' && roomCount >= 12);
     renderOrnaments();
   }
-  function renderNest(owner) {
-    const nest = document.getElementById('nest');
-    if (!nest) return;
-    nest.dataset.style = roomNestStyle || 'warm';
-    document.getElementById('nestTitle').textContent =
-      viewMode === 'home' ? '你的跨年小窝'
-      : owner ? '我的跨年小窝' : (roomOwnerName || 'TA') + ' 的跨年小窝';
-    document.getElementById('doorPlate').textContent =
-      roomDoorCode ? '房门号 ' + roomDoorCode : '建好旋转木马就有房门号';
-    nest.querySelectorAll('#nestStyles button').forEach(b => {
-      b.classList.toggle('active', b.dataset.style === (roomNestStyle || 'warm'));
-    });
+  function renderDoorPlate() {
+    const plate = document.getElementById('doorPlate');
+    if (!plate) return;
+    plate.textContent = roomDoorCode ? '木马号 ' + roomDoorCode : '建好旋转木马就有木马号';
   }
   (function makeSnow() {
     const layer = document.getElementById('snowLayer');
@@ -3341,7 +3170,7 @@ const HTML = `<!DOCTYPE html>
   function roomLink() { return SHARE_ORIGIN + '/?room=' + encodeURIComponent(currentRoom); }
   function inviteText() {
     return '来我的旋转木马挂个祝福吧，零点前我只能看到你来过，写了什么零点才能看到。' +
-      (roomDoorCode ? '我的房门号是 ' + roomDoorCode + '，也可以输房门号来串门。' : '') +
+      (roomDoorCode ? '我的木马号是 ' + roomDoorCode + '，也可以输木马号来串门。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
   }
   async function copyText(t, okMsg) {
@@ -3517,66 +3346,6 @@ const HTML = `<!DOCTYPE html>
     g.beginPath(); g.moveTo(0, 42); g.lineTo(0, 66); g.stroke();
     g.restore();
   }
-  function posterHouse(g, cx, baseY, scale) {
-    // 跨年小窝：雪地小屋，屋顶积雪、暖窗、烟囱冒烟、门牌
-    g.save(); g.translate(cx, baseY); g.scale(scale || 1, scale || 1);
-    // 雪地
-    g.fillStyle = '#e8eef7';
-    g.beginPath(); g.ellipse(0, 6, 430, 64, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#f6f9fd';
-    g.beginPath(); g.ellipse(-60, -6, 330, 48, 0, 0, Math.PI * 2); g.fill();
-    // 雪地脚印
-    g.fillStyle = 'rgba(120,150,190,0.5)';
-    [[-52, 22, -0.3], [-16, 36, 0.25], [22, 24, -0.25], [58, 38, 0.3]].forEach(function (fp) {
-      g.save(); g.translate(fp[0], fp[1]); g.rotate(fp[2]);
-      g.beginPath(); g.ellipse(0, 0, 17, 8, 0, 0, Math.PI * 2); g.fill(); g.restore();
-    });
-    // 烟囱+烟
-    g.fillStyle = '#8a5a44'; g.fillRect(128, -318, 52, 96);
-    g.fillStyle = 'rgba(255,255,255,0.85)';
-    [[162, -348, 22], [186, -392, 30], [222, -442, 40]].forEach(function (p) {
-      g.beginPath(); g.arc(p[0], p[1], p[2], 0, Math.PI * 2); g.fill();
-    });
-    // 墙体
-    g.fillStyle = '#f3e2c7'; roundRectPath(g, -215, -232, 430, 232, 18); g.fill();
-    g.strokeStyle = '#c9a877'; g.lineWidth = 4; roundRectPath(g, -215, -232, 430, 232, 18); g.stroke();
-    // 屋顶+积雪
-    g.fillStyle = '#b84a39';
-    g.beginPath(); g.moveTo(-268, -218); g.lineTo(0, -372); g.lineTo(268, -218); g.closePath(); g.fill();
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.moveTo(-268, -218); g.lineTo(0, -372); g.lineTo(268, -218);
-    g.lineTo(216, -218); g.lineTo(0, -330); g.lineTo(-216, -218);
-    g.closePath(); g.fill();
-    for (let i = -4; i <= 4; i++) {
-      g.beginPath(); g.arc(i * 58, -216 + Math.abs(i) * 2, 30, 0, Math.PI * 2); g.fill();
-    }
-    // 暖窗（两扇，十字窗棂）
-    [-128, 128].forEach(function (wx) {
-      const glow = g.createRadialGradient(wx, -140, 6, wx, -140, 110);
-      glow.addColorStop(0, 'rgba(253,224,130,0.75)'); glow.addColorStop(1, 'rgba(253,224,130,0)');
-      g.fillStyle = glow; g.beginPath(); g.arc(wx, -140, 110, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#fcd34d'; roundRectPath(g, wx - 52, -192, 104, 104, 14); g.fill();
-      g.strokeStyle = '#92400e'; g.lineWidth = 6; roundRectPath(g, wx - 52, -192, 104, 104, 14); g.stroke();
-      g.beginPath();
-      g.moveTo(wx, -192); g.lineTo(wx, -88);
-      g.moveTo(wx - 52, -140); g.lineTo(wx + 52, -140);
-      g.stroke();
-    });
-    // 门+门牌房门号
-    g.fillStyle = '#7c4a2d'; roundRectPath(g, -46, -168, 92, 168, 40); g.fill();
-    g.strokeStyle = '#5b3a29'; g.lineWidth = 5; roundRectPath(g, -46, -168, 92, 168, 40); g.stroke();
-    g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(28, -84, 8, 0, Math.PI * 2); g.fill();
-    if (roomDoorCode) {
-      g.fillStyle = '#fff8e7'; roundRectPath(g, -86, -232, 172, 46, 23); g.fill();
-      g.strokeStyle = '#c9a877'; g.lineWidth = 3; roundRectPath(g, -86, -232, 172, 46, 23); g.stroke();
-      g.fillStyle = '#7c4a2d'; g.font = 'bold 30px "PingFang SC", sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(roomDoorCode, 0, -208);
-      g.textBaseline = 'alphabetic';
-    }
-    g.restore();
-  }
   function posterOrnamentIcon(g, kind, x, y, s, color) {
     // 留言挂饰小图标（萌系简笔）：木马/信封/星星/雪花/灯笼/千纸鹤
     g.save(); g.translate(x, y); g.scale(s, s);
@@ -3747,15 +3516,13 @@ const HTML = `<!DOCTYPE html>
         g.restore();
         g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 6;
         roundRectPath(g, hx, hy, hw, hh, 40); g.stroke();
-        posterHouse(g, 918, 1572, 0.42);
       } else {
-        // 降级：旋转木马大场景 + 两侧雪松灯笼 + 小窝在木马旁边
+        // 降级：旋转木马大场景 + 两侧雪松灯笼
         posterPine(g, 56, 1560, 0.95, 1);
         posterPine(g, 1024, 1560, 0.95, -1);
         posterLantern(g, 132, 1160, 0.85);
         posterLantern(g, 948, 1160, 0.85);
         posterCarousel(g, 500, 604);
-        posterHouse(g, 918, 1572, 0.42);
       }
       // 留言挂饰：最多 8 个（图标+署名牌），空位虚线 +
       const shown = wishesCache.slice(0, 8);
@@ -3795,7 +3562,7 @@ const HTML = `<!DOCTYPE html>
           posterNameTag(g, pt[0], pt[1] + 66, '等你来');
         }
       });
-      // 底部奶白圆角卡：左二维码，右大字+小字+房门号
+      // 底部奶白圆角卡：左二维码，右大字+小字+木马号
       const cardY = 1596, cardH = 288;
       g.fillStyle = '#fdf8ec';
       roundRectPath(g, 36, cardY, w - 72, cardH, 48); g.fill();
@@ -3817,7 +3584,7 @@ const HTML = `<!DOCTYPE html>
         g.fillStyle = '#8a6d3b'; g.font = '34px ' + sans;
         g.fillText('零点旋转木马 · 留言先保密，零点才能拆开', 344, cardY + 168);
         g.fillStyle = '#b45309'; g.font = 'bold 38px ' + sans;
-        g.fillText(roomDoorCode ? '房门号 ' + roomDoorCode + ' · 输号也能串门' : '已经有 ' + roomCount + ' 个朋友来过',
+        g.fillText(roomDoorCode ? '木马号 ' + roomDoorCode + ' · 输号也能串门' : '已经有 ' + roomCount + ' 个朋友来过',
           344, cardY + 232);
         resolve(c.toDataURL('image/png'));
       };
@@ -3862,15 +3629,13 @@ const HTML = `<!DOCTYPE html>
     });
     currentRoom = d.id; viewMode = 'room';
     roomDoorCode = d.doorCode || '';
-    roomNestStyle = d.nestStyle || 'warm';
-    if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
     lsSet('ny_owner_code_' + d.id, d.ownerCode);
     lsSet('ny_last_room', d.id);
     safeReplaceState('?room=' + encodeURIComponent(d.id));
-    document.body.classList.remove('composer-open');
+    document.body.classList.remove('composer-open', 'create-open');
     await enterScope(false);
     modalBox.innerHTML = '<h3>建好了</h3>' +
-      '<p>你的房门号：<strong style="font-size:26px;letter-spacing:3px;">' + escapeHtml(d.doorCode || '') + '</strong><br/>' +
+      '<p>你的木马号：<strong style="font-size:26px;letter-spacing:3px;">' + escapeHtml(d.doorCode || '') + '</strong><br/>' +
       '朋友输这个号就能来串门。<br/><br/>' +
       '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图存好。换手机要用它，丢了找不回。</p>' +
       '<div class="modal-actions"><button class="primary" id="posterBtn2">发海报邀请朋友</button>' +
@@ -4695,7 +4460,7 @@ const HTML = `<!DOCTYPE html>
         safeReplaceState('?room=' + encodeURIComponent(currentRoom));
       } else {
         viewMode = 'home'; renderProfile();
-        showToast('先写你的名字，建我的旋转木马');
+        showToast('点「建我的旋转木马」就能建一座自己的');
         return;
       }
     }
@@ -4706,14 +4471,21 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('createRoomBtn').onclick = async () => {
     const name = document.getElementById('homeNameInput').value.trim() ||
       document.getElementById('authorInput').value.trim();
+    if (!name) { openCreateForm(); return; }
     try { await createMySky(name); } catch (err) { showToast(err.message); }
   };
+  function openCreateForm() {
+    document.body.classList.add('create-open');
+    setTimeout(() => document.getElementById('homeNameInput').focus(), 60);
+  }
+  document.getElementById('homeCreateClose').onclick = () => document.body.classList.remove('create-open');
   document.getElementById('homeCreateBtn').onclick = async () => {
     try { await createMySky(document.getElementById('homeNameInput').value); }
     catch (err) { showToast(err.message); }
   };
   document.getElementById('squareEntry').onclick = () => tabSquare.onclick();
   document.getElementById('giveBtn').onclick = () => {
+    if (viewMode === 'home') { openCreateForm(); return; }
     document.getElementById('composerTitle').textContent =
       viewMode === 'room' && !isCurrentUserOwner()
         ? '给 ' + (roomOwnerName || 'TA') + ' 挂个祝福' : '留一句话';
@@ -4730,7 +4502,7 @@ const HTML = `<!DOCTYPE html>
       viewMode = 'home'; currentRoom = null;
       safeReplaceState(location.pathname);
       renderProfile();
-      document.getElementById('homeNameInput').focus();
+      openCreateForm();
     }
   };
   document.getElementById('whoBtn').onclick = () => {
@@ -4753,7 +4525,7 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('soundToggleBtn').onclick = toggleSound;
   syncSoundBtns();
 
-  // 串门：输朋友房门号直达对方旋转木马+小窝
+  // 串门：输朋友木马号直达对方旋转木马
   async function visitByCode(rawCode) {
     const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (code.length !== 6) { showToast('木马号是 6 位，再核对一下'); return false; }
@@ -4761,8 +4533,6 @@ const HTML = `<!DOCTYPE html>
       const d = await api('/api/door/' + encodeURIComponent(code));
       currentRoom = d.id; viewMode = 'room';
       roomDoorCode = d.doorCode || code;
-      roomNestStyle = d.nestStyle || 'warm';
-      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
       document.body.classList.remove('composer-open', 'who-open');
       safeReplaceState('?room=' + encodeURIComponent(d.id));
       await enterScope(true);
@@ -4915,371 +4685,6 @@ const HTML = `<!DOCTYPE html>
     setTimeout(() => document.getElementById('msgInput').focus(), 60);
   };
 
-
-  // 小窝布置：房主一键换灯光风格
-  document.querySelectorAll('#nestStyles button').forEach(btn => {
-    btn.onclick = async () => {
-      if (!currentRoom || !isCurrentUserOwner()) { showToast('只有旋转木马主人能布置小窝'); return; }
-      try {
-        const d = await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/nest', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-owner-code': storedOwnerCode() || '' },
-          body: JSON.stringify({ style: btn.dataset.style })
-        });
-        roomNestStyle = d.nestStyle;
-        renderProfile();
-        showToast('小窝换好了');
-      } catch (err) { showToast(err.message); }
-    };
-  });
-
-
-  // ===== v3.7 可进入的小窝房间：固定室内场景 + 家具布置（存服务器，访客看同一布置）=====
-  const FURNITURE_CATALOG = [
-    { type: 'sofa', name: '沙发', icon: '🛋️', phrase: '沙发软软的，坐下等零点' },
-    { type: 'pillow', name: '抱枕', icon: '🧸', phrase: '抱枕抱起来暖乎乎' },
-    { type: 'doll', name: '玩偶', icon: '🐻', phrase: '小熊陪你一起跨年' },
-    { type: 'lamp', name: '台灯', icon: '🪔', phrase: '台灯亮着，心里也亮' },
-    { type: 'bookshelf', name: '书架', icon: '📚', phrase: '书架上都是今年的故事' },
-    { type: 'tree', name: '小松树', icon: '🎄', phrase: '小松树挂满了愿望' },
-    { type: 'table', name: '茶几', icon: '🍵', phrase: '茶几上备好了热茶' },
-    { type: 'catbed', name: '猫窝', icon: '🐱', phrase: '小猫睡得正香' },
-    { type: 'curtain', name: '窗帘', icon: '🪟', phrase: '窗外彩灯正好看' },
-    { type: 'chandelier', name: '吊灯', icon: '💡', phrase: '吊灯一亮，屋里就暖了' },
-    { type: 'rug', name: '地毯', icon: '🧶', phrase: '地毯软软的，光脚也不冷' },
-    { type: 'fireplace', name: '壁炉', icon: '🔥', phrase: '壁炉烧得旺旺的' }
-  ];
-  const FURNITURE_ORDER = ['rug', 'curtain', 'chandelier', 'bookshelf', 'tree', 'fireplace', 'lamp', 'sofa', 'pillow', 'doll', 'table', 'catbed'];
-  const FURNITURE_COLORS = {
-    sofa: [['#ef8f76', '#d96a4f'], ['#7aa8dd', '#5784bd'], ['#93c47d', '#71a35a'], ['#c4a3e0', '#a37fc9']],
-    pillow: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#7fd1c0', '#57b3a1'], ['#f28b82', '#d96a61']],
-    doll: [['#c68b59', '#a9713f'], ['#e8b4b8', '#cf8f97'], ['#a8c3a0', '#87a37f'], ['#9db8dd', '#7c9ac4']],
-    lamp: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#b5e48c', '#93c96b']],
-    bookshelf: [['#8a5a3b', '#6f452a'], ['#6b7f9e', '#526684'], ['#7d6b91', '#625273'], ['#5f7a61', '#495f4b']],
-    tree: [['#2e7d52', '#f6c453'], ['#2b6cb0', '#f6c453'], ['#9b5de5', '#f15bb5'], ['#c98a2d', '#e2725b']],
-    table: [['#a9713f', '#8a5a3b'], ['#7c9ac4', '#5f7fa8'], ['#c98a9b', '#ab7a84'], ['#87a37f', '#6b8563']],
-    catbed: [['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#f6c453', '#e0a83a'], ['#b5e48c', '#93c96b']],
-    curtain: [['#b84a5e', '#99384c'], ['#5b8dd9', '#3f6db3'], ['#7fb069', '#5d8a4c'], ['#e0a83a', '#c48f2a']],
-    chandelier: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#e8e3d9', '#c9c2b2']],
-    rug: [['#b84a5e', '#f2d5a0'], ['#3f6db3', '#cfe3f7'], ['#5d8a4c', '#e3f0d8'], ['#9368bd', '#e6dcf5']],
-    fireplace: [['#9c4a3c', '#7c382c'], ['#7d6b91', '#625273'], ['#6b7f9e', '#526684'], ['#8a5a3b', '#6f452a']]
-  };
-  let lampOn = true;
-  function furnitureItem(type) {
-    for (let i = 0; i < roomNestFurniture.length; i++) {
-      if (roomNestFurniture[i].type === type) return roomNestFurniture[i];
-    }
-    return null;
-  }
-  function furnColors(type, color) {
-    const arr = FURNITURE_COLORS[type] || FURNITURE_COLORS.sofa;
-    return arr[((color || 0) % 4 + 4) % 4];
-  }
-  // v3.8 家具精绘：贴纸白描边 + 柔影 + 细节（固定槽位，viewBox 400x520）
-  function stickerWrap(inner) {
-    return '<g filter="url(#softShadow)">' + inner + '</g>';
-  }
-  function drawFurniture(type, color) {
-    const c = furnColors(type, color);
-    const main = c[0], dark = c[1];
-    const W = 'stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"';
-    if (type === 'rug') return stickerWrap(
-      '<ellipse cx="200" cy="484" rx="156" ry="35" fill="' + main + '" ' + W + '/>' +
-      '<ellipse cx="200" cy="484" rx="128" ry="27" fill="none" stroke="' + dark + '" stroke-width="4" stroke-dasharray="11 8"/>' +
-      '<ellipse cx="200" cy="484" rx="92" ry="19" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="3.4"/>' +
-      '<ellipse cx="200" cy="484" rx="52" ry="11" fill="' + dark + '" opacity="0.6"/>' +
-      '<path d="M150 484 l7 -4 7 4 -7 4z M236 484 l7 -4 7 4 -7 4z M193 484 l7 -4 7 4 -7 4z" fill="#fff8ec"/>');
-    if (type === 'curtain') return stickerWrap(
-      '<rect x="122" y="30" width="156" height="10" rx="5" fill="#8a5a3b" ' + W + '/>' +
-      '<circle cx="120" cy="35" r="8" fill="#f6c453" ' + W + '/><circle cx="280" cy="35" r="8" fill="#f6c453" ' + W + '/>' +
-      '<path d="M128 40 q20 78 6 158 q14 8 34 2 q-12 -82 -6 -160z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M272 40 q-20 78 -6 158 q-14 8 -34 2 q12 -82 6 -160z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M142 50 q8 72 2 140 M156 50 q4 70 0 138 M258 50 q-8 72 -2 140 M244 50 q-4 70 0 138" stroke="' + dark + '" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.75"/>' +
-      '<path d="M132 150 q18 10 36 2 M268 150 q-18 10 -36 2" stroke="#f6c453" stroke-width="5" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="150" cy="156" r="5" fill="#f6c453"/><circle cx="250" cy="156" r="5" fill="#f6c453"/>');
-    if (type === 'chandelier') return stickerWrap(
-      '<line x1="200" y1="0" x2="200" y2="34" stroke="#8a5a3b" stroke-width="4"/>' +
-      '<circle cx="200" cy="62" r="46" fill="url(#lampGlow)"/>' +
-      '<path d="M158 66 q42 30 84 0 l-10 -26 q-32 16 -64 0z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M166 58 q34 20 68 0" stroke="rgba(255,255,255,0.7)" stroke-width="4" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="168" cy="50" r="8" fill="#fff3c4" ' + W + '/><circle cx="200" cy="40" r="9" fill="#fff3c4" ' + W + '/><circle cx="232" cy="50" r="8" fill="#fff3c4" ' + W + '/>' +
-      '<path d="M176 84 q4 10 0 16 M200 90 q4 10 0 16 M224 84 q4 10 0 16" stroke="' + dark + '" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="176" cy="104" r="4" fill="' + main + '"/><circle cx="200" cy="110" r="4.6" fill="' + main + '"/><circle cx="224" cy="104" r="4" fill="' + main + '"/>');
-    if (type === 'bookshelf') return stickerWrap(
-      '<rect x="8" y="192" width="76" height="174" rx="10" fill="' + main + '" ' + W + '/>' +
-      '<rect x="17" y="202" width="58" height="154" rx="6" fill="' + dark + '"/>' +
-      '<rect x="17" y="250" width="58" height="7" fill="' + main + '"/><rect x="17" y="302" width="58" height="7" fill="' + main + '"/>' +
-      '<rect x="21" y="218" width="10" height="32" rx="2" fill="#ef8f76"/><rect x="33" y="214" width="10" height="36" rx="2" fill="#f6c453"/><rect x="45" y="220" width="10" height="30" rx="2" fill="#7aa8dd"/><rect x="57" y="216" width="10" height="34" rx="2" fill="#93c47d"/>' +
-      '<path d="M21 226 h10 M33 222 h10 M45 228 h10 M57 224 h10" stroke="rgba(255,255,255,0.8)" stroke-width="2.4"/>' +
-      '<rect x="21" y="270" width="10" height="32" rx="2" fill="#c4a3e0"/><rect x="33" y="266" width="10" height="36" rx="2" fill="#f49ac1"/><rect x="45" y="272" width="10" height="30" rx="2" fill="#8ecae6"/>' +
-      '<circle cx="64" cy="286" r="9" fill="#f6c453" ' + W + '/><circle cx="61" cy="284" r="1.8" fill="#5b3a29"/><circle cx="67" cy="284" r="1.8" fill="#5b3a29"/>' +
-      '<rect x="24" y="328" width="22" height="16" rx="4" fill="#ef8f76" ' + W + '/>' +
-      '<path d="M35 328 q-12 -18 -20 -20 M35 328 q-1 -20 6 -27 M35 328 q13 -16 22 -15" stroke="#71a35a" stroke-width="4.4" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="15" cy="306" r="5" fill="#93c47d"/><circle cx="41" cy="299" r="5" fill="#93c47d"/><circle cx="58" cy="311" r="5" fill="#93c47d"/>');
-    if (type === 'tree') return stickerWrap(
-      '<rect x="268" y="356" width="44" height="26" rx="7" fill="#b84a39" ' + W + '/>' +
-      '<rect x="262" y="348" width="56" height="13" rx="6" fill="#d96a4f" ' + W + '/>' +
-      '<path d="M290 150 L330 252 L250 252Z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M290 200 L340 314 L240 314Z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M290 252 L348 362 L232 362Z" fill="' + main + '" ' + W + '/>' +
-      '<path d="M258 240 q32 16 64 0 M248 302 q42 20 84 0 M240 350 q50 22 100 0" stroke="rgba(255,255,255,0.85)" stroke-width="6" fill="none" stroke-linecap="round"/>' +
-      '<path d="M290 128 l5.4 11 12 1.6 -8.8 8.4 2.2 12 -10.8 -5.8 -10.8 5.8 2.2 -12 -8.8 -8.4 12 -1.6z" fill="' + dark + '" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' +
-      '<circle cx="272" cy="230" r="7" fill="#f15bb5" ' + W + '/><circle cx="310" cy="244" r="7" fill="#f6c453" ' + W + '/>' +
-      '<circle cx="262" cy="294" r="7" fill="#8ecae6" ' + W + '/><circle cx="320" cy="302" r="7" fill="#ef8f76" ' + W + '/>' +
-      '<circle cx="290" cy="326" r="7" fill="' + dark + '" ' + W + '/><circle cx="266" cy="344" r="6" fill="#f49ac1" ' + W + '/><circle cx="316" cy="346" r="6" fill="#b5e48c" ' + W + '/>' +
-      '<circle cx="290" cy="272" r="3" fill="#fff3c4"/><circle cx="276" cy="314" r="3" fill="#fff3c4"/><circle cx="306" cy="282" r="3" fill="#fff3c4"/>');
-    if (type === 'fireplace') return stickerWrap(
-      '<rect x="314" y="272" width="82" height="118" rx="10" fill="' + main + '" ' + W + '/>' +
-      '<path d="M314 300 h82 M314 330 h82 M314 360 h82 M338 272 v28 M368 272 v28 M326 300 v30 M356 300 v30 M384 300 v30 M340 330 v30 M370 330 v30" stroke="' + dark + '" stroke-width="3" opacity="0.65"/>' +
-      '<rect x="306" y="260" width="98" height="16" rx="8" fill="#8a5a3b" ' + W + '/>' +
-      '<path d="M328 390 v-54 a27 27 0 0 1 54 0 v54z" fill="#2b1a12"/>' +
-      '<ellipse cx="355" cy="366" rx="30" ry="26" fill="url(#lampGlow)"/>' +
-      '<rect x="334" y="368" width="42" height="10" rx="5" fill="#8a5a3b" transform="rotate(-8 355 373)"/>' +
-      '<rect x="334" y="375" width="42" height="10" rx="5" fill="#6f452a" transform="rotate(7 355 380)"/>' +
-      '<path class="flame" d="M355 316 q18 27 9 49 q-4 11 -9 13 q-5 -2 -9 -13 q-9 -22 9 -49z" fill="#f59e0b"/>' +
-      '<path class="flame" d="M355 338 q10 16 5 29 q-2 7 -5 8 q-3 -1 -5 -8 q-5 -13 5 -29z" fill="#fde68a"/>' +
-      '<path d="M326 278 v18 q0 9 9 9 q9 0 9 -9 v-18z" fill="#ef8f76" ' + W + '/><path d="M366 278 v18 q0 9 9 9 q9 0 9 -9 v-18z" fill="#93c47d" ' + W + '/>' +
-      '<path d="M326 286 h18 M366 286 h18" stroke="#ffffff" stroke-width="4"/>' +
-      '<rect x="306" y="388" width="98" height="10" rx="5" fill="' + dark + '"/>');
-    if (type === 'lamp') return stickerWrap(
-      (lampOn ? '<circle cx="92" cy="316" r="52" fill="url(#lampGlow)"/>' : '') +
-      '<line x1="92" y1="332" x2="92" y2="404" stroke="#5b4632" stroke-width="6.4" stroke-linecap="round"/>' +
-      '<ellipse cx="92" cy="409" rx="22" ry="7" fill="#5b4632" ' + W + '/>' +
-      '<path d="M66 336 L80 288 h24 l14 48z" fill="' + (lampOn ? main : dark) + '" ' + W + '/>' +
-      '<path d="M74 322 h36 M79 306 h26" stroke="rgba(255,255,255,0.75)" stroke-width="3.6" stroke-linecap="round"/>' +
-      '<circle cx="92" cy="330" r="7.6" fill="' + (lampOn ? '#fff3c4' : '#9aa3ad') + '"/>' +
-      '<circle cx="84" cy="314" r="2" fill="#5b3a29"/><circle cx="100" cy="314" r="2" fill="#5b3a29"/>' +
-      '<path d="M88 319 q4 3.4 8 0" stroke="#5b3a29" stroke-width="2" fill="none" stroke-linecap="round"/>');
-    if (type === 'sofa') return stickerWrap(
-      '<rect x="102" y="332" width="180" height="82" rx="26" fill="' + main + '" ' + W + '/>' +
-      '<path d="M118 348 q22 10 44 2 M222 348 q22 10 44 2" stroke="' + dark + '" stroke-width="4.4" fill="none" stroke-linecap="round" opacity="0.7"/>' +
-      '<line x1="192" y1="338" x2="192" y2="396" stroke="' + dark + '" stroke-width="5" stroke-linecap="round"/>' +
-      '<circle cx="152" cy="366" r="4" fill="' + dark + '"/><circle cx="232" cy="366" r="4" fill="' + dark + '"/>' +
-      '<rect x="118" y="390" width="70" height="38" rx="15" fill="' + dark + '" ' + W + '/>' +
-      '<rect x="196" y="390" width="70" height="38" rx="15" fill="' + dark + '" ' + W + '/>' +
-      '<path d="M126 402 q26 8 54 0 M204 402 q26 8 54 0" stroke="rgba(255,255,255,0.55)" stroke-width="3.6" fill="none" stroke-linecap="round"/>' +
-      '<rect x="88" y="362" width="42" height="68" rx="19" fill="' + main + '" ' + W + '/>' +
-      '<rect x="254" y="362" width="42" height="68" rx="19" fill="' + main + '" ' + W + '/>' +
-      '<ellipse cx="109" cy="376" rx="13" ry="8" fill="rgba(255,255,255,0.4)"/><ellipse cx="275" cy="376" rx="13" ry="8" fill="rgba(255,255,255,0.4)"/>' +
-      '<rect x="114" y="430" width="13" height="17" rx="4" fill="#5b4632"/><rect x="257" y="430" width="13" height="17" rx="4" fill="#5b4632"/>');
-    if (type === 'pillow') return stickerWrap(
-      '<g transform="rotate(-9 155 391)"><rect x="130" y="366" width="50" height="50" rx="16" fill="' + main + '" ' + W + '/>' +
-      '<rect x="137" y="373" width="36" height="36" rx="11" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="2.6" stroke-dasharray="5 4"/>' +
-      '<path d="M155 379 l4.4 9.4 10.2 1.2 -7.5 7 2 10 -9.1 -5 -9.1 5 2 -10 -7.5 -7 10.2 -1.2z" fill="#fff8ec"/></g>' +
-      '<g transform="rotate(8 218 396)"><rect x="198" y="376" width="40" height="40" rx="13" fill="' + dark + '" ' + W + '/>' +
-      '<circle cx="218" cy="396" r="7" fill="#fff8ec"/><circle cx="218" cy="387" r="4.4" fill="#f9a8c9"/><circle cx="209" cy="400" r="4.4" fill="#f9a8c9"/><circle cx="227" cy="400" r="4.4" fill="#f9a8c9"/></g>');
-    if (type === 'doll') return stickerWrap(
-      '<circle cx="226" cy="348" r="12.4" fill="' + main + '" ' + W + '/><circle cx="260" cy="348" r="12.4" fill="' + main + '" ' + W + '/>' +
-      '<circle cx="226" cy="348" r="5.6" fill="#f9c6d3"/><circle cx="260" cy="348" r="5.6" fill="#f9c6d3"/>' +
-      '<ellipse cx="243" cy="404" rx="22" ry="20" fill="' + main + '" ' + W + '/>' +
-      '<ellipse cx="243" cy="406" rx="12" ry="11" fill="#fff3e0"/>' +
-      '<ellipse cx="220" cy="420" rx="10" ry="7" fill="' + main + '" ' + W + '/><ellipse cx="266" cy="420" rx="10" ry="7" fill="' + main + '" ' + W + '/>' +
-      '<circle cx="243" cy="368" r="24" fill="' + main + '" ' + W + '/>' +
-      '<path d="M232 346 q11 -8 22 0" stroke="' + dark + '" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="234" cy="366" r="3.2" fill="#33241a"/><circle cx="252" cy="366" r="3.2" fill="#33241a"/>' +
-      '<circle cx="235" cy="364.8" r="1.1" fill="#ffffff"/><circle cx="253" cy="364.8" r="1.1" fill="#ffffff"/>' +
-      '<ellipse cx="243" cy="375" rx="7" ry="5.2" fill="#fff3e0"/><circle cx="243" cy="373" r="2.7" fill="#33241a"/>' +
-      '<path d="M243 376 q0 4 -4.4 4.6 M243 376 q0 4 4.4 4.6" stroke="#33241a" stroke-width="1.9" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="226" cy="377" r="5" fill="#f49ac1" opacity="0.9"/><circle cx="260" cy="377" r="5" fill="#f49ac1" opacity="0.9"/>' +
-      '<path d="M243 390 l-9 -6 v12z M243 390 l9 -6 v12z" fill="#e85d75"/><circle cx="243" cy="390" r="3.4" fill="#c94a62"/>');
-    if (type === 'table') return stickerWrap(
-      '<rect x="146" y="452" width="10" height="32" rx="4" fill="' + dark + '"/><rect x="228" y="452" width="10" height="32" rx="4" fill="' + dark + '"/>' +
-      '<ellipse cx="192" cy="452" rx="62" ry="16" fill="' + main + '" ' + W + '/>' +
-      '<ellipse cx="192" cy="448" rx="48" ry="11" fill="rgba(255,255,255,0.35)"/>' +
-      '<ellipse cx="176" cy="446" rx="17" ry="4.6" fill="#fff8ec"/>' +
-      '<rect x="164" y="424" width="25" height="18" rx="6" fill="#fff8ec" ' + W + '/>' +
-      '<path d="M189 428 q14 2 0 11" stroke="#fff8ec" stroke-width="4.4" fill="none"/>' +
-      '<path d="M168 428 h17" stroke="#c98a5a" stroke-width="4" stroke-linecap="round"/>' +
-      '<path d="M171 416 q3.4 -7 0 -13 M181 416 q3.4 -7 0 -13" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="216" cy="436" r="10" fill="#e85d5d" ' + W + '/><path d="M216 427 q2 -8 9 -9" stroke="#71a35a" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
-      '<ellipse cx="212" cy="432" rx="3" ry="4.6" fill="rgba(255,255,255,0.65)"/>');
-    if (type === 'catbed') return stickerWrap(
-      '<ellipse cx="322" cy="470" rx="50" ry="21" fill="' + main + '" ' + W + '/>' +
-      '<ellipse cx="322" cy="461" rx="39" ry="16" fill="' + dark + '"/>' +
-      '<ellipse cx="322" cy="458" rx="30" ry="12" fill="#fff3e0"/>' +
-      '<ellipse cx="326" cy="456" rx="23" ry="11" fill="#f2e3d5"/>' +
-      '<path d="M310 450 q8 -5 16 0 M314 458 q8 -4 16 0" stroke="#d9bfa4" stroke-width="3" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="303" cy="447" r="12" fill="#f2e3d5" ' + W + '/>' +
-      '<path d="M295 440 l-3.4 -10 9.6 5.4 M311 438 l4.4 -9 5.4 10" fill="#f2e3d5" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' +
-      '<path d="M297 440 l-1.6 -5 5 2.8 M312 439 l2.4 -4.6 2.8 5.2" fill="#f9c6d3"/>' +
-      '<path d="M298 448 q3 3 6 0 M308 448 q3 3 6 0" stroke="#8a6d55" stroke-width="2.1" fill="none" stroke-linecap="round"/>' +
-      '<circle cx="307" cy="452" r="1.8" fill="#e88ca0"/>' +
-      '<path d="M346 460 q17 -4 15 -18" stroke="#e8cdb2" stroke-width="7.4" fill="none" stroke-linecap="round"/>' +
-      '<path d="M356 448 q4 1 6 4" stroke="#d9bfa4" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
-      '<text x="282" y="428" font-size="15" fill="#b49b6b" font-weight="bold">z</text><text x="272" y="414" font-size="19" fill="#b49b6b" font-weight="bold">z</text>');
-    return '';
-  }
-  function roomSceneSvg() {
-    const lightMap = { warm: '#fbbf24', pink: '#f472b6', blue: '#38bdf8', green: '#34d399' };
-    const glow = lightMap[roomNestStyle] || '#fbbf24';
-    let out = '<defs>' +
-      '<linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5578"/><stop offset="0.6" stop-color="#59466e"/><stop offset="1" stop-color="#4a3a5e"/></linearGradient>' +
-      '<linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b07a4a"/><stop offset="1" stop-color="#8a5a34"/></linearGradient>' +
-      '<radialGradient id="lampGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.9"/><stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>' +
-      '<filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="3.4" flood-color="#2a1a2e" flood-opacity="0.35"/></filter>' +
-      '<pattern id="wallDots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="2.2" fill="rgba(255,240,214,0.16)"/><path d="M25 22 l1.8 3.8 3.8 1.8 -3.8 1.8 -1.8 3.8 -1.8 -3.8 -3.8 -1.8 3.8 -1.8z" fill="rgba(255,214,107,0.2)"/></pattern>' +
-      '</defs>';
-    // 墙面暖色渐变 + 墙纸小图案 + 木地板透视纹理（固定画面）
-    out += '<rect x="0" y="0" width="400" height="356" fill="url(#wallGrad)"/>';
-    out += '<rect x="0" y="0" width="400" height="356" fill="url(#wallDots)"/>';
-    out += '<polygon points="0,356 400,356 400,520 0,520" fill="url(#floorGrad)"/>';
-    out += '<path d="M0 384 H400 M0 416 H400 M0 452 H400 M0 492 H400" stroke="rgba(70,40,18,0.28)" stroke-width="3.4"/>';
-    out += '<path d="M56 356 L18 520 M128 356 L108 520 M200 356 L200 520 M272 356 L292 520 M344 356 L382 520" stroke="rgba(70,40,18,0.2)" stroke-width="3.4"/>';
-    out += '<path d="M20 400 q40 -6 80 0 M240 434 q50 -7 100 0 M60 472 q44 -6 88 0" stroke="rgba(255,220,170,0.25)" stroke-width="3" fill="none" stroke-linecap="round"/>';
-    out += '<rect x="0" y="344" width="400" height="14" fill="#3c2f52"/><rect x="0" y="344" width="400" height="4" fill="rgba(255,240,214,0.35)"/>';
-    // 圆拱窗：窗外旋转木马月亮雪山
-    out += '<path d="M136 202 V96 a64 64 0 0 1 128 0 V202Z" fill="#f5e6c8"/>';
-    out += '<path d="M145 196 V98 a55 55 0 0 1 110 0 V196Z" fill="#101c44"/>';
-    out += '<circle cx="166" cy="84" r="2.6" fill="#fff"/><circle cx="196" cy="66" r="2.1" fill="#fff"/><circle cx="240" cy="90" r="2.6" fill="#fff"/><circle cx="222" cy="158" r="2.1" fill="#fff"/><circle cx="162" cy="150" r="2.1" fill="#fff"/><circle cx="186" cy="120" r="1.8" fill="#fff"/>';
-    out += '<circle cx="234" cy="76" r="15" fill="#f8ecd0"/><circle cx="228" cy="71" r="12.6" fill="#101c44" opacity="0.32"/>';
-    out += '<g class="win-fw" stroke="#f49ac1" stroke-width="3.2" stroke-linecap="round"><path d="M176 112 v-19 M176 112 l13 -13 M176 112 h19 M176 112 l13 13 M176 112 v19 M176 112 l-13 13 M176 112 h-19 M176 112 l-13 -13"/></g>';
-    out += '<circle cx="176" cy="112" r="3.4" fill="#fff3c4"/>';
-    out += '<g class="win-fw" stroke="#ffd66b" stroke-width="3" stroke-linecap="round"><path d="M226 140 v-15 M226 140 l11 -11 M226 140 h15 M226 140 l11 11 M226 140 v15 M226 140 l-11 11 M226 140 h-15 M226 140 l-11 -11"/></g>';
-    out += '<path d="M145 182 q28 -18 55 -2 q27 -16 55 2 v14 h-110z" fill="#eef4fb"/>';
-    out += '<line x1="200" y1="46" x2="200" y2="196" stroke="#f5e6c8" stroke-width="6.4"/>';
-    out += '<line x1="145" y1="128" x2="255" y2="128" stroke="#f5e6c8" stroke-width="6.4"/>';
-    out += '<path d="M136 202 V96 a64 64 0 0 1 128 0 V202" fill="none" stroke="#ffffff" stroke-width="3.4"/>';
-    out += '<rect x="126" y="200" width="148" height="11" rx="5.5" fill="#fdf8ec"/>';
-    out += '<circle cx="150" cy="200" r="6" fill="#ffffff"/><circle cx="200" cy="198" r="7" fill="#ffffff"/><circle cx="250" cy="200" r="6" fill="#ffffff"/>';
-    // 墙上挂画
-    out += '<rect x="24" y="50" width="80" height="100" rx="10" fill="#8a5a3b" stroke="#ffffff" stroke-width="3"/>';
-    out += '<rect x="33" y="59" width="62" height="82" rx="5" fill="#16224f"/>';
-    out += '<g stroke="#ffd66b" stroke-width="3.2" stroke-linecap="round"><path d="M64 92 v-15 M64 92 l11 -11 M64 92 h15 M64 92 l-11 -11 M64 92 h-15"/></g><circle cx="64" cy="92" r="3" fill="#fff3c4"/>';
-    out += '<path d="M38 141 l17 -19 13 13 11 -10 13 16z" fill="#2e7d52"/><path d="M55 122 l6 7 -6 2 -5 -3z M79 125 l5 6 -5 2 -4 -3z" fill="#eef4fb"/>';
-    out += '<circle cx="84" cy="74" r="6.4" fill="#f8ecd0"/><circle cx="42" cy="70" r="1.9" fill="#fff"/><circle cx="52" cy="108" r="1.9" fill="#fff"/>';
-    // 时钟指向零点
-    out += '<circle cx="334" cy="84" r="34" fill="#fff8ec" stroke="#8a5a3b" stroke-width="6.4"/>';
-    out += '<circle cx="334" cy="84" r="27" fill="none" stroke="#f0dcae" stroke-width="2.4" stroke-dasharray="3 6"/>';
-    out += '<circle cx="334" cy="58" r="3.4" fill="#e85d75"/><circle cx="360" cy="84" r="3" fill="#c9b896"/><circle cx="334" cy="110" r="3" fill="#c9b896"/><circle cx="308" cy="84" r="3" fill="#c9b896"/>';
-    out += '<line x1="334" y1="84" x2="334" y2="60" stroke="#33241a" stroke-width="5.4" stroke-linecap="round"/><line x1="334" y1="84" x2="341" y2="65" stroke="#e85d75" stroke-width="4.2" stroke-linecap="round"/><circle cx="334" cy="84" r="4.4" fill="#33241a"/>';
-    // 彩灯串发光 + 暖光氛围
-    out += '<path d="M0 16 Q100 54 200 26 Q300 54 400 16" stroke="rgba(255,255,255,0.4)" stroke-width="2.2" fill="none"/>';
-    const bulbCols = ['#ffd66b', '#f49ac1', '#8ecae6', '#b5e48c', '#ffd66b', '#f49ac1', '#8ecae6', '#b5e48c'];
-    for (let i = 0; i < 8; i++) {
-      const bx = 28 + i * 49, by = 30 + Math.sin(i * 1.4) * 9;
-      out += '<circle cx="' + bx + '" cy="' + by + '" r="13" fill="' + bulbCols[i] + '" opacity="0.3"/>';
-      out += '<circle cx="' + bx + '" cy="' + by + '" r="5.4" fill="' + bulbCols[i] + '" stroke="#ffffff" stroke-width="1.8"/>';
-    }
-    out += '<ellipse cx="200" cy="246" rx="196" ry="176" fill="' + glow + '" opacity="0.09"/>';
-    // 家具（固定槽位，按层级顺序画）
-    FURNITURE_ORDER.forEach(function (type) {
-      const item = furnitureItem(type);
-      if (item) out += '<g class="furniture" data-type="' + type + '">' + drawFurniture(type, item.color) + '</g>';
-    });
-    return out;
-  }
-  function renderNestRoom() {
-    const owner = isCurrentUserOwner();
-    document.getElementById('nestRoomTitle').textContent =
-      owner ? '我的跨年小窝' : (roomOwnerName || 'TA') + ' 的跨年小窝';
-    document.getElementById('nestRoomHint').textContent = owner
-      ? '点布置小窝，给房间添家具'
-      : '串门进来啦，点家具看看，零点一起拆留言';
-    document.getElementById('roomScene').innerHTML = roomSceneSvg();
-    document.getElementById('decorateBtn').style.display = owner ? '' : 'none';
-    if (!owner) document.getElementById('furnitureBar').classList.remove('open');
-    document.getElementById('roomGiveBtn').textContent = owner
-      ? '我也挂个祝福' : '给 ' + (roomOwnerName || 'TA') + ' 挂个祝福';
-    document.querySelectorAll('#furnitureGrid button').forEach(function (b) {
-      b.classList.toggle('on', !!furnitureItem(b.dataset.type));
-    });
-    document.querySelectorAll('#roomScene .furniture').forEach(function (g) {
-      g.addEventListener('click', function () { onFurnitureTap(g); });
-    });
-  }
-  function openNestRoom() {
-    if (viewMode !== 'room' || !currentRoom) { showToast('先建好旋转木马，就能进小窝了'); return; }
-    document.getElementById('nestRoom').classList.add('open');
-    renderNestRoom();
-    feedback('tap');
-  }
-  function closeNestRoom() {
-    const el = document.getElementById('nestRoom');
-    if (el) el.classList.remove('open');
-    const bar = document.getElementById('furnitureBar');
-    if (bar) bar.classList.remove('open');
-  }
-  async function saveFurniture(next, okMsg) {
-    const prev = roomNestFurniture;
-    roomNestFurniture = next;
-    renderNestRoom();
-    try {
-      const d = await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/nest', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-owner-code': storedOwnerCode() || '' },
-        body: JSON.stringify({ furniture: next })
-      });
-      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
-      renderNestRoom();
-      if (okMsg) showToast(okMsg);
-    } catch (err) {
-      roomNestFurniture = prev;
-      renderNestRoom();
-      showToast(err.message || '没摆上，再试一次');
-    }
-  }
-  function toggleFurniture(type) {
-    if (!isCurrentUserOwner()) { showToast('只有旋转木马主人能布置小窝'); return; }
-    const cat = FURNITURE_CATALOG.filter(function (x) { return x.type === type; })[0];
-    let next;
-    if (furnitureItem(type)) {
-      next = roomNestFurniture.filter(function (x) { return x.type !== type; });
-      saveFurniture(next, (cat ? cat.name : '家具') + '收起来了');
-    } else {
-      next = roomNestFurniture.concat([{ type: type, color: 0 }]);
-      saveFurniture(next, (cat ? cat.name : '家具') + '摆好了');
-      feedback('celebrate');
-    }
-  }
-  function onFurnitureTap(g) {
-    const type = g.dataset.type;
-    const cat = FURNITURE_CATALOG.filter(function (x) { return x.type === type; })[0];
-    const anim = (type === 'doll' || type === 'tree' || type === 'curtain') ? 'furn-sway' : 'furn-bounce';
-    g.classList.remove('furn-bounce', 'furn-sway');
-    void g.getBoundingClientRect();
-    g.classList.add(anim);
-    if (type === 'lamp') {
-      lampOn = !lampOn;
-      feedback('tap');
-      showToast(lampOn ? '台灯亮了' : '台灯关了，看窗外旋转木马');
-      renderNestRoom();
-      return;
-    }
-    if (type === 'fireplace') { feedback('celebrate'); showToast(cat ? cat.phrase : ''); return; }
-    feedback('tap');
-    if (isCurrentUserOwner()) {
-      // 房主点已摆家具循环换颜色，保存到服务器
-      const next = roomNestFurniture.map(function (x) {
-        return x.type === type ? { type: x.type, color: ((x.color || 0) + 1) % 4 } : x;
-      });
-      saveFurniture(next, (cat ? cat.name : '家具') + '换了个颜色');
-    } else if (cat) {
-      showToast(cat.phrase);
-    }
-  }
-  // 家具栏：12 种家具一键摆上/收起
-  (function buildFurnitureBar() {
-    const grid = document.getElementById('furnitureGrid');
-    FURNITURE_CATALOG.forEach(function (cat) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.dataset.type = cat.type;
-      b.innerHTML = '<span class="fic">' + cat.icon + '</span>' + cat.name;
-      b.onclick = function () { toggleFurniture(cat.type); };
-      grid.appendChild(b);
-    });
-  })();
-  document.getElementById('enterNestBtn').onclick = openNestRoom;
-  document.getElementById('nestSvg').addEventListener('click', openNestRoom);
-  document.getElementById('roomBackBtn').onclick = function () { closeNestRoom(); feedback('tap'); };
-  document.getElementById('decorateBtn').onclick = function () {
-    document.getElementById('furnitureBar').classList.toggle('open');
-    feedback('tap');
-  };
-  document.getElementById('roomGiveBtn').onclick = function () {
-    closeNestRoom();
-    document.getElementById('giveBtn').click();
-  };
 
   const cdEl = document.getElementById('countdown');
   function tickCountdown() {
