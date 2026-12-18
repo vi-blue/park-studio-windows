@@ -766,7 +766,7 @@ bind('make',async()=>{
       if(qr){
         rr(76,1536,324,324,28);g.fillStyle='#fff';g.fill();g.strokeStyle=GOLD;g.lineWidth=5;g.stroke();
         g.drawImage(qr,88,1548,300,300);
-        g.textAlign='left';g.fillStyle=RED;fit('扫码进来，挂上你的祝福',540,54,'800','sans-serif');g.fillText('扫码进来，挂上你的祝福',436,1652,540);
+        g.textAlign='left';g.fillStyle=RED;fit('长按进来，挂上你的祝福',540,54,'800','sans-serif');g.fillText('长按进来，挂上你的祝福',436,1652,540);
         g.fillStyle='rgba(36,48,77,.68)';fit('零点新年树 · 话先封存，零点再拆',540,34,'500','sans-serif');g.fillText('零点新年树 · 话先封存，零点再拆',436,1748,540);
         g.textAlign='center';
       }else{
