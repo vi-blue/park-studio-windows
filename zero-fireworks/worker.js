@@ -289,11 +289,11 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 #sound{position:absolute;right:15px;top:calc(16px + env(safe-area-inset-top));border:1px solid rgba(255,206,104,.55);border-radius:50%;width:34px;height:34px;font:22px Georgia}
 #clock{display:inline-block;font-size:13px;letter-spacing:.06em;color:#fff8e7;line-height:34px;padding:0 18px;border-radius:999px;background:rgba(52,16,96,.55);border:1px solid rgba(255,182,213,.55);box-shadow:inset 0 1px 0 rgba(255,248,231,.14),0 3px 12px rgba(43,10,80,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap}
 #clock b{color:#ffce68;font:700 18px Georgia,"Times New Roman",serif;margin:0 3px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(255,180,60,.35)}
-#scene{position:relative;background:linear-gradient(180deg,#6d28c9,#341060);margin:-40px 0 0;height:clamp(400px,calc(100svh - 220px),810px);min-height:104vw;min-height:min(104vw,560px);overflow:hidden;background:linear-gradient(#6d28c9,#341060);flex-grow:1}
+#scene{position:relative;margin:-40px 0 0;height:clamp(400px,calc(100svh - 220px),810px);min-height:134vw;min-height:min(134vw,724px);overflow:hidden;background:linear-gradient(180deg,#6d28c9,#341060 82%);flex-grow:1}
 #tree,#veil,#sky,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 49%}
-#tree{transform:translateY(-9%)}
+#tree{transform:translateY(-17%)}
 #tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
-#veil{background:linear-gradient(#4b1d9e,transparent 19%,transparent 82%,#341060 100%);pointer-events:none}
+#veil{background:linear-gradient(#4b1d9e,transparent 19%,transparent calc(100% - 58px),#341060 calc(100% - 46px));pointer-events:none}
 #sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;bottom:8px;left:50%;translate:-50% 0;margin-left:0;white-space:nowrap;border-radius:8px;border:2px solid #7a311b;box-shadow:0 4px 0 #572510,0 5px 14px #160d0f99,inset 0 0 0 1px #fff1ae;background:repeating-linear-gradient(176deg,#efb86e,#ffdb98 7px,#faca87 9px);color:#702912;font-weight:bold;padding:6px 18px}
 @supports not (translate:-50% 0){#sign{transform:translateX(-50%)}}
 #sign b{font: bold 21px Georgia;color:#bf1621}
@@ -492,13 +492,15 @@ function fitTags(){
   nodes.forEach(el=>{
     const m=el.slotInfo;
     // Exact object-fit:cover mapping (object-position:center 49%,
-    // artwork shifted up 9% of scene height so the footer frame
-    // never covers the cat/rabbit/dog; anchors shift with it):
+    // artwork shifted up 17% of scene height, leaving a solid
+    // deep-purple extension below it: the whole picture (pets
+    // included) ends above the sign plaque and footer buttons,
+    // which sit in that pure-colour strip; anchors shift with it):
     // slot percentages are artwork percentages, so the rope top
     // lands on the same branch pixel at every scene size. No
     // compression or clamping that would pull it off the branch.
     const x=(w-iw)/2+iw*m.x/100;
-    const y=(h-ih)*.49+ih*m.y/100-h*.09;
+    const y=(h-ih)*.49+ih*m.y/100-h*.17;
     el.style.left=x+'px';el.style.top=y+'px';
     el.style.setProperty('--label-shift',Math.max(78-x,Math.min(0,w-x-78))+'px');
   });
@@ -807,7 +809,7 @@ bind('make',async()=>{
     if(img&&img.complete&&img.naturalWidth){
       try{
         const iw=img.naturalWidth,ih=img.naturalHeight,scale=Math.max(W/iw,H/ih);
-        const dw=iw*scale,dh=ih*scale,dx=(W-dw)/2,dy=(H-dh)*.49-H*.09;
+        const dw=iw*scale,dh=ih*scale,dx=(W-dw)/2,dy=(H-dh)*.49-H*.17;
         mg.drawImage(img,dx,dy,dw,dh);
         const data=mg.getImageData(0,0,W,H),px=data.data;
         for(let y=0;y<H;y++){
