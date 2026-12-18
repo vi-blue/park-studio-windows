@@ -432,7 +432,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
 <div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
 <div id="passwordBox" hidden><p>这棵树设了房间密码，输入后才能看和挂祝福。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码（4-12 位）"><button id="unlockRoom" class="btn red">进入这棵树</button></div>
-<div id="searchBox" hidden><p>输入房间号，进去后输房间密码就能挂祝福。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号（6 位靓号或完整房间号）"><button id="goSearch" class="btn red">去这棵树</button></div>
+<div id="searchBox" hidden><p>输入房间号，进去后输房间密码就能挂祝福。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号"><button id="goSearch" class="btn red">去这棵树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
 <input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
 <button id="pick" class="link">＋ 附一张照片</button><img hidden id="preview" alt="照片预览"><button hidden id="remove" class="link">移除照片</button>
