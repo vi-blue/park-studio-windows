@@ -228,17 +228,18 @@ export function getSlotMeta(index){
   // arched upper branch, right-hand branch), clear of the house windows
   // on the left and of the rabbit and its hanging tag below centre.
   // Order spreads early ornaments across the tree instead of clustering.
+  // Every anchor was checked against the artwork: the rope top sits
+  // inside a branch (never in open sky), ornament hanging below it.
   const slots=[
-    [42,11.2],[71,31],[32,37.5],[55,12.3],[28,28.5],[64,46],
-    [82,23.5],[37,22],[49,29.5],[18,10],[52,44],[67,14.8],
-    [42,41],[25,20.3],[84,30],[60,24],[38,54],[29,12.8],
-    [49,20.8],[38,31],[88,20],[74,44.5],[59,32.5],[91,26.5]
+    [82,28.5],[34,20],[52,17.5],[24,27.5],[44,19],[63,29],
+    [16,19.5],[72,10],[38,34.5],[84,31.8],[27,20.5],[57,23],
+    [58,46.5],[20,8],[47,13],[30,30.5],[86,23.5],[66,48.5],
+    [33,15.2],[69,29.5],[13,14.5],[59.5,26.5],[48,40],[76,9]
   ];
   const [x,y]=slots[index%24];
-  const layer=Math.floor(index/24);
-  const offsets=[[0,0],[-6.8,-2.8],[-2.6,-3.7],[3.4,-3.7],[-3.4,3.7],
-                 [0,1.9],[3.7,-1.8],[-3.7,1.8],[0,-1.9]];
-  const [offsetX,offsetY]=offsets[layer%offsets.length];
+  // No layer offsets: shifting the anchor would pull the rope top
+  // off the branch. Later layers stack on the same branch anchor.
+  const offsetX=0,offsetY=0;
   // Deterministic pseudo-random by index (stable across refreshes):
   // lantern:redpack is about 3:7, independent of slot position.
   let seed=Math.imul(index+1,0x9e3779b1)>>>0;
@@ -291,7 +292,7 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 .tag .nameplate{max-width:var(--plate);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:linear-gradient(#fff8e7,#ffefc4);border:1px solid #e8b34b;border-radius:4px;padding:1px 3px;font-weight:700;font-size:clamp(9px,calc(var(--unit) * 11),13px);line-height:1.14}
 .tag:focus .nameplate,.tag.front .nameplate,.tag:hover .nameplate{max-width:155px;transform:translateX(var(--label-shift,0px));font-size:11px}
 .tag.fresh{z-index:999!important;animation:hang .76s cubic-bezier(.22,.7,.3,1) both}
-@keyframes hang{0%{transform:translateY(-95px) scale(.65);opacity:0}55%{transform:translateY(6px) scale(1.08);opacity:1}76%{transform:translateY(-4px)}100%{transform:translateY(0) scale(1);opacity:1}}
+@keyframes hang{0%{transform:translateY(-14px) scale(.8);opacity:0}55%{transform:translateY(6px) scale(1.08);opacity:1}76%{transform:translateY(-4px)}100%{transform:translateY(0) scale(1);opacity:1}}
 @keyframes sway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
 @media(prefers-reduced-motion:reduce){.tag.fresh,.swing{animation:none}}
 .light,.star{position:absolute;display:block;background:#fff9ca;border-radius:100%;width:6px;height:6px;box-shadow:0 0 7px 4px #ffd45c,0 0 23px 12px #ff9b28;animation:pulse 1.5s infinite alternate}
@@ -446,14 +447,13 @@ function fitTags(){
   tags.style.setProperty('--plate',Math.min(w*.126,unit*58)+'px');
   nodes.forEach(el=>{
     const m=el.slotInfo;
-    // Match object-fit: cover, and keep the upper branches below the clock.
-    const top=(h-ih)*.49;
-    const first=top+.13*ih, bottom=top+.50*ih;
-    const safe=Math.max(first,48);
-    const center=w/2+Math.min(iw,w*1.02)*(m.x-50)/100;
-    const x=Math.max(.072*w,Math.min(.928*w,center+m.offsetX*w/100));
-    const y=safe+(bottom-safe)*(m.y-13)/37+m.offsetY*h/100;
-    el.style.left=x+'px';el.style.top=Math.max(44,y)+'px';
+    // Exact object-fit:cover mapping (object-position:center 49%):
+    // slot percentages are artwork percentages, so the rope top
+    // lands on the same branch pixel at every scene size. No
+    // compression or clamping that would pull it off the branch.
+    const x=(w-iw)/2+iw*m.x/100;
+    const y=(h-ih)*.49+ih*m.y/100;
+    el.style.left=x+'px';el.style.top=y+'px';
     el.style.setProperty('--label-shift',Math.max(78-x,Math.min(0,w-x-78))+'px');
   });
 }
