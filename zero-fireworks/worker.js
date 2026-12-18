@@ -155,7 +155,9 @@ async function route(req,env){
     check(typeof rawName==='string'&&rawName.trim(),'先给树起个名字');
     const name=clean(rawName,12);
     const roomId=hex(random(12));
-    const ownerCode=Array.from(random(8),n=>'23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[n%32]).join('');
+    let ownerNumber;
+    do{ownerNumber=new DataView(random(4).buffer).getUint32(0)}while(ownerNumber>=4294000000);
+    const ownerCode=String(ownerNumber%1000000).padStart(6,'0');
     const room={name,ownerHash:await hash(ownerCode),signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
     await put(kv,'room:'+roomId,JSON.stringify(room));
     return json({roomId,name,ownerCode,ownerToken:await issue(roomId,room),url:'https://go.lingdian2027.top/?room='+roomId,now:Date.now()},201);
@@ -336,7 +338,6 @@ footer{position:absolute;left:0;right:0;bottom:0;z-index:8;padding:0 17px calc(6
 .red{background:linear-gradient(#f04e7d,#c21847);color:#fff8e7}.link{text-decoration:underline;text-underline-offset:4px;padding:1px 2px;font-size:12px;color:#a31d14}
 #footMeta{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:4px;min-height:16px}
 #legacy{margin:0;font-size:10px;line-height:1.3;color:rgba(61,34,102,.62)}
-#hint{position:absolute;left:178px;bottom:96px;z-index:6;max-width:calc(100% - 190px);margin:0;padding:0;background:none;border:0;color:#5b2a6e;font-size:11px;font-weight:700;line-height:1.45;text-align:left;pointer-events:none;text-shadow:0 1px 0 #fff,0 0 6px rgba(255,255,255,.9)}
 #shade{position:fixed;inset:0;background:rgba(38,10,74,.78);z-index:5;display:flex;align-items:center;justify-content:center;padding:16px}
 section{width:100%;max-width:400px;max-height:90vh;max-height:90dvh;overflow:auto;background:#fff8e7;color:#3d2266;padding:25px 20px 20px;border-radius:22px;box-shadow:inset 0 0 0 4px rgba(255,206,104,.55);text-align:center}
 section .btn{width:100%;margin:14px 0 3px}#close{float:right;font-size:23px;line-height:26px;width:28px}
@@ -353,7 +354,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <h1 id="title">我的新年树</h1><div id="clock">正在对时…</div><div id="steps"><i>1</i>给树起名　›　<i>2</i>好友送祝福　›　<i>3</i>零点拆开</div></header>
 <div id="scene"><img id="tree" fetchpriority="high" decoding="async" src="/assets/tree.webp?v=77" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
-<button id="sign">已收到 <b id="count">0</b> 份祝福　›</button><p id="hint">满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦</p></div>
+<button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
 <footer><div class="actions"><button id="primary" class="btn">给新年树起个名字</button><button id="invite" class="btn red">邀请朋友送祝福</button></div>
 <div id="footMeta"><button class="link" id="mine" hidden>我也要一棵</button><button class="link" id="recover" hidden>我是树主，输入主人码</button><p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></div></footer>
 </main>
@@ -361,7 +362,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
 <div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
-<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="8 位主人码" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
+<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
 <input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
 <button id="pick" class="link">＋ 附一张照片</button><img hidden id="preview" alt="照片预览"><button hidden id="remove" class="link">移除照片</button>
@@ -576,7 +577,6 @@ function render(mode){
   snow(28);
   if(n>=7)snow(6);
   if(n>=12)dot('star',60,12).textContent='★';
-  $('hint').textContent=n>=12?'快挂满啦':n>=7?'挂了大半棵':n>=3?'树开始热闹了':'满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦';
   ornaments(mode);
 }
 async function refresh(){
