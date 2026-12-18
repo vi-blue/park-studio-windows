@@ -325,9 +325,8 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="scene"><img id="tree" src="/assets/tree.webp?v=55" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
 <button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
-<footer><div id="steps"><i>1</i>写下心愿　›　<i>2</i>好友送祝福　›　<i>3</i>零点拆开</div>
-<div class="actions"><button id="write" class="btn">写下新年心愿</button><button id="invite" class="btn red">邀请朋友送祝福</button></div>
-<button class="link" id="mine" hidden>我也要一棵</button>
+<footer><div id="steps"><i>1</i>邀请朋友　›　<i>2</i>好友送祝福　›　<i>3</i>零点拆开</div>
+<div class="actions" id="actions"><button id="invite" class="btn red">邀请朋友送祝福</button></div>
 <p id="hint">满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦</p>
 <button class="link" id="recover" hidden>我是树主，输入主人码</button>
 <p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></footer>
@@ -335,15 +334,12 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
 <div id="nameBox" hidden><p>朋友会看到这个名字，留空就叫「我」</p><input id="name" placeholder="你的名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
-<div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
 <div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="8 位主人码" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
-<div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
-<input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-<button id="pick" class="link">＋ 附一张照片</button><img hidden id="preview" alt="照片预览"><button hidden id="remove" class="link">移除照片</button>
-<p id="privacy"></p><button class="btn red" id="send">挂上祝福</button></div>
-<div id="successBox" hidden><p id="successText"></p><button class="btn red" id="again">我也要一棵</button><button class="link" id="back">回到树下</button></div>
 <div id="listBox" hidden><p id="summary"></p><div id="rows"></div></div>
-<div id="shareBox" hidden><button class="btn red" id="make">保存海报图</button><button class="btn" id="copy">复制邀请链接</button><textarea hidden readonly rows="4" id="manual"></textarea></div>
+<div id="shareBox" hidden><button class="btn red" id="make">保存海报图</button><button class="btn" id="copy">复制邀请链接</button><textarea hidden readonly rows="4" id="manual"></textarea>
+<details id="ownerDetails" hidden><summary class="link">查看并保存 8 位主人码（刷新前请保存）</summary>
+<div id="code"></div><button id="copyCode" class="link">复制主人码</button>
+<p>请单独保管，别发给朋友。换设备后打开邀请链接，点「我是树主，输入主人码」。</p></details></div>
 <div id="posterBox" hidden><img id="poster" alt="新年树邀请海报"><p id="tip"></p></div>
 </section></div><div hidden id="toast" role="status"></div>
 <script>
@@ -353,24 +349,41 @@ const getSlotMeta=${getSlotMeta.toString()};
 const $=id=>document.getElementById(id), unlock=Date.parse('2026-12-31T16:00:00Z');
 function read(k){try{return localStorage.getItem('ld27:'+k)}catch(e){return null}}
 function save(k,v){try{localStorage.setItem('ld27:'+k,v)}catch(e){say('浏览器不能保存记录，请保管好链接和主人码')}}
-let timer,offset=0,visitor=new URLSearchParams(location.search).has('room');
-let id=visitor?new URLSearchParams(location.search).get('room'):read('room');
-let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),next,photo='',sound=read('sound')==='on',audio,loading=false,checking=false;
+const requested=new URLSearchParams(location.search).get('room');
+let id=requested||read('room'),token=id&&read('token:'+id);
+let visitor=!!requested && requested!==read('room') && !token;
+let timer,offset=0,ownerCode='',modal='',flow=0,successTimer=0;
+let room={name:'我',messages:[],msgCount:0,unlocked:false},photo='',sound=read('sound')==='on',audio,loading=false,checking=false;
+function canBless(){
+  return visitor && !!id && id===requested && !token && id!==read('room') && !read('token:'+id);
+}
 const path=()=>'/api/rooms/'+id;
 const link=()=>'https://go.lingdian2027.top/?room='+id;
 function say(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
+function resetModal(){
+  clearTimeout(successTimer);successTimer=0;
+  flow++;modal='';
+  $('shade').hidden=true;
+  document.querySelectorAll('section>div').forEach(el=>el.hidden=true);
+  $('ownerDetails').open=false;$('code').textContent='';
+  $('pin').value='';
+}
 function show(box,title){
+  if((box==='editBox'||box==='successBox')&&!canBless())return;
+  resetModal();
+  modal=box;
   $('heading').textContent=title;
-  document.querySelectorAll('section>div').forEach(el=>el.hidden=el.id!==box);
-  $('shade').hidden=false;$('close').hidden=box==='codeBox';
+  $(box).hidden=false;
+  $('shade').hidden=false;
   document.querySelector('section').scrollTop=0;
 }
-function close(){$('shade').hidden=true;$('code').textContent=''}
-$('close').onclick=$('back').onclick=close;
-async function api(url,method='GET',data,auth){
+function close(){resetModal()}
+$('close').onclick=close;
+async function api(url,method='GET',data,auth,active){
   const headers={'Content-Type':'application/json'};
   if(auth)headers.Authorization='Bearer '+auth;
   for(let n=0;n<2;n++){
+    if(active&&!active())return null;
     const ctrl=window.AbortController?new AbortController():null;
     const timeout=setTimeout(()=>{if(ctrl)ctrl.abort()},15000);
     try{
@@ -390,7 +403,8 @@ function bind(key,fn){
   $(key).onclick=async function(){
     if(this.disabled)return;
     this.disabled=true;
-    try{await fn()}catch(e){say(e.message||'请稍后重试')}finally{this.disabled=false}
+    const at=flow;
+    try{await fn()}catch(e){if(at===flow)say(e.message||'请稍后重试')}finally{this.disabled=false}
   }
 }
 function timeText(){
@@ -519,9 +533,7 @@ function ornaments(mode){
 }
 function render(mode){
   $('title').textContent=visitor?room.name+' 的新年树':'我的新年树';
-  $('write').textContent=visitor?'给 TA 挂个祝福':'写下新年心愿';
-  $('write').className=visitor?'btn red':'btn';
-  $('invite').hidden=$('steps').hidden=visitor;$('mine').hidden=!visitor;$('recover').hidden=!id;
+  $('invite').hidden=$('steps').hidden=visitor;$('recover').hidden=!id;
   const n=room.msgCount;$('count').textContent=n;
   $('fx').textContent='';
   if(n>=3)for(const [x,y] of [[11,22],[33,20],[54,18],[77,24],[23,40],[64,37],[86,43],[49,50],[32,61],[74,60]])dot('light',x,y).style.animationDelay=-x/10+'s';
@@ -540,48 +552,13 @@ async function refresh(){
       const value=await api(path());
       if(id!==old)return;
       room=value;render('snapshot');
-      if(!$('shade').hidden&&!$('listBox').hidden)list();
+      if(modal==='listBox')list();
     }else{
       const info=await api('/api/health');room.unlocked=info.now>=unlock;
     }
   }catch(e){say(e.message)}finally{loading=false}
 }
-function start(fn){next=fn;$('name').value='';show('nameBox','给新年树起个名字')}
-function wish(){
-  $('privacy').textContent=room.unlocked?'持链接的朋友都能看到留言和照片':'北京时间 1 月 1 日零点后，持链接的朋友都能看到留言和照片';
-  show('editBox',visitor?'给 TA 挂个祝福':'写下新年心愿');
-}
-function share(){$('manual').hidden=true;show('shareBox','邀请朋友送祝福')}
-$('write').onclick=()=>id?wish():start(wish);
-$('invite').onclick=()=>id?share():start(share);
-$('mine').onclick=$('again').onclick=()=>start(wish);
-bind('create',async()=>{
-  const r=await api('/api/rooms','POST',{name:$('name').value});
-  id=r.roomId;visitor=false;token=r.ownerToken;
-  save('room',id);save('token:'+id,token);
-  room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock};
-  $('code').textContent=r.ownerCode;$('roomLink').textContent=r.url;
-  show('codeBox','请保存你的主人码');render('created');
-  try{history.replaceState(null,'','/')}catch(e){}
-});
-$('saved').onclick=()=>{close();next()};
-function recover(){$('pin').value='';show('verifyBox','输入主人码')}
-$('recover').onclick=recover;
-bind('verify',async()=>{
-  const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value});
-  token=r.ownerToken;save('token:'+id,token);save('room',id);visitor=false;$('pin').value='';
-  close();render();await refresh();list();
-  try{history.replaceState(null,'','/')}catch(e){}
-});
 function limit(el,max){el.value=Array.from(el.value).slice(0,max).join('');return Array.from(el.value).length}
-for(const k of ['author','name'])$(k).oninput=()=>limit($(k),12);
-$('words').oninput=()=>{
-  const n=limit($('words'),120);$('counter').textContent=n+'/120';
-  $('counter').style.color=n===120?'#bf1621':n>=100?'#b97a12':'rgba(36,48,77,.6)';
-};
-$('pick').onclick=()=>$('file').click();
-function clearPic(){photo='';$('file').value='';$('preview').hidden=$('remove').hidden=true;$('preview').removeAttribute('src')}
-$('remove').onclick=clearPic;
 function imageFrom(src,cors=false){
   return new Promise((resolve,reject)=>{
     const img=new Image();
@@ -590,49 +567,148 @@ function imageFrom(src,cors=false){
     img.onload=()=>{clearTimeout(t);resolve(img)};img.onerror=()=>{clearTimeout(t);reject(new Error('图片打不开，请换一张'))};img.src=src;
   });
 }
-$('file').onchange=async()=>{
-  const f=$('file').files[0];if(!f)return;
-  clearPic();$('pick').disabled=$('send').disabled=true;
-  const url=URL.createObjectURL(f);
+$('name').oninput=()=>limit($('name'),12);
+function enterOwner(){
+  close();
+  visitor=false;photo='';
+  for(const key of ['bless','mine','editBox','successBox']){
+    const el=$(key);if(el)el.remove();
+  }
+  try{history.replaceState(null,'','/')}catch(e){}
+}
+function start(){
+  if(modal && modal!=='successBox')return;
+  $('name').value='';show('nameBox','给新年树起个名字');
+}
+function share(){
+  if(visitor||!id)return;
+  $('manual').hidden=true;
+  show('shareBox','邀请朋友送祝福');
+  $('ownerDetails').hidden=!ownerCode;
+  updateCode();
+}
+function updateCode(){
+  const visible=modal==='shareBox' && !visitor && !!ownerCode && $('ownerDetails').open;
+  $('code').hidden=$('copyCode').hidden=!visible;
+  $('code').textContent=visible?ownerCode:'';
+}
+$('ownerDetails').ontoggle=updateCode;
+$('invite').onclick=()=>{if(!visitor&&!modal)id?share():start()};
+bind('create',async()=>{
+  if(modal!=='nameBox')return;
+  const at=flow;
+  $('close').disabled=true;
   try{
-    const im=await imageFrom(url),c=document.createElement('canvas'),g=c.getContext('2d');
-    for(let s=Math.min(1,1280/Math.max(im.width,im.height));s>0;s*=.78){
-      c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
-      g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
-      for(const q of [.85,.72,.59,.46]){
-        const data=c.toDataURL('image/jpeg',q);
-        if(data.length<=204800 && data.startsWith('data:image/jpeg;base64,')){
-          photo=data;$('preview').src=data;$('preview').hidden=$('remove').hidden=false;return;
-        }
-      }
-      if(Math.max(c.width,c.height)<160)break;
-    }
-    say('照片压缩失败，请换一张');
-  }catch(e){say(e.message)}finally{URL.revokeObjectURL(url);$('pick').disabled=$('send').disabled=false}
-};
-bind('send',async()=>{
-  if(!$('words').value.trim())return say('先写点祝福吧');
-  // Unlock audio in the user gesture, play the chime only on success.
-  if(sound)try{
-    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
-    audio.resume();
-  }catch(e){}
-  const target=id;
-  const r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo});
-  if(target!==id)return;
-  room.messages=room.messages.filter(m=>m.id!==r.message.id).concat(r.message);room.msgCount=r.msgCount;
-  $('words').value=$('author').value='';$('words').oninput();clearPic();
-  const editing=!$('shade').hidden&&!$('editBox').hidden;
-  if(editing)close();
-  render(r.message.id);
-  for(let i=0;i<4;i++)setTimeout(()=>burst(20+i*20,30+i%2*25),i*120);
-  $('successText').textContent=room.unlocked?'朋友现在就能拆开啦':'等跨年钟声响起，再来拆开吧';
-  await new Promise(resolve=>setTimeout(resolve,830));
-  if(editing && id===target && $('shade').hidden)show('successBox','祝福挂好啦！');
+    const r=await api('/api/rooms','POST',{name:$('name').value});
+    if(flow!==at || modal!=='nameBox')return;
+    id=r.roomId;token=r.ownerToken;ownerCode=r.ownerCode;
+    save('room',id);save('token:'+id,token);
+    room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock};
+    enterOwner();render('created');share();
+  }finally{$('close').disabled=false}
 });
+bind('copyCode',async()=>{
+  if(visitor||modal!=='shareBox'||!ownerCode||!$('ownerDetails').open)return;
+  try{await navigator.clipboard.writeText(ownerCode);say('主人码已复制，请妥善保管')}
+  catch(e){say('长按 8 位主人码即可复制')}
+});
+function recover(){$('pin').value='';show('verifyBox','输入主人码')}
+$('recover').onclick=recover;
+bind('verify',async()=>{
+  if(!id||modal!=='verifyBox')return;
+  const at=flow,target=id,pin=$('pin').value;
+  const r=await api(path()+'/owner/verify','POST',{ownerCode:pin});
+  if(at!==flow||id!==target)return;
+  token=r.ownerToken;save('token:'+id,token);save('room',id);
+  enterOwner();render();
+  const current=flow;
+  await refresh();
+  if(current===flow && id===target)list();
+});
+// Guest controls only exist while visiting somebody else's tree.
+function mountGuest(){
+  function add(parent,tag,key,cls,label){
+    const el=document.createElement(tag);
+    el.id=key;el.className=cls;el.textContent=label;
+    parent.appendChild(el);return el;
+  }
+  const dialog=document.querySelector('section');
+  const edit=add(dialog,'div','editBox','','');
+  edit.hidden=true;edit.innerHTML="<textarea rows=\"4\" id=\"words\" placeholder=\"把想说的话留在这里…\"></textarea><span id=\"counter\">0/120</span><input id=\"author\" placeholder=\"署名（可留空，最多 12 字）\"><input id=\"file\" type=\"file\" accept=\"image/jpeg,image/png,image/webp\" hidden><button id=\"pick\" class=\"link\">＋ 附一张照片</button><img hidden id=\"preview\" alt=\"照片预览\"><button hidden id=\"remove\" class=\"link\">移除照片</button><p id=\"privacy\"></p><button class=\"btn red\" id=\"send\">挂上祝福</button>";
+  const success=add(dialog,'div','successBox','','');
+  success.hidden=true;success.innerHTML="<p id=\"successText\"></p><button class=\"btn red\" id=\"again\">我也要种一棵</button><button class=\"link\" id=\"back\">回到树下</button>";
+  const bless=add($('actions'),'button','bless','btn red','给 TA 挂个祝福');
+  const mine=add($('actions').parentNode,'button','mine','link','我也要一棵');
+  $('actions').after(mine);
+  bless.onclick=()=>{
+    if(!canBless()||modal)return;
+    $('privacy').textContent=room.unlocked?'持链接的朋友都能看到留言和照片':'北京时间 1 月 1 日零点后，持链接的朋友都能看到留言和照片';
+    show('editBox','给 TA 挂个祝福');
+  };
+  mine.onclick=()=>{if(canBless()&&!modal)start()};
+  $('again').onclick=()=>{if(canBless()&&modal==='successBox')start()};
+  $('back').onclick=()=>{if(modal==='successBox')close()};
+  $('author').oninput=()=>limit($('author'),12);
+  $('words').oninput=()=>{
+    const n=limit($('words'),120);$('counter').textContent=n+'/120';
+    $('counter').style.color=n===120?'#bf1621':n>=100?'#b97a12':'rgba(36,48,77,.6)';
+  };
+  $('pick').onclick=()=>$('file').click();
+  function clearPic(){photo='';$('file').value='';$('preview').hidden=$('remove').hidden=true;$('preview').removeAttribute('src')}
+  $('remove').onclick=clearPic;
+  $('file').onchange=async()=>{
+    if(!canBless()||modal!=='editBox')return;
+    const at=flow,pick=$('pick'),send=$('send');
+    const f=$('file').files[0];if(!f)return;
+    clearPic();$('pick').disabled=$('send').disabled=true;
+    const url=URL.createObjectURL(f);
+    try{
+      const im=await imageFrom(url),c=document.createElement('canvas'),g=c.getContext('2d');
+      if(at!==flow||!canBless())return;
+      for(let s=Math.min(1,1280/Math.max(im.width,im.height));s>0;s*=.78){
+        c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
+        g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+        for(const q of [.85,.72,.59,.46]){
+          const data=c.toDataURL('image/jpeg',q);
+          if(data.length<=204800 && data.startsWith('data:image/jpeg;base64,')){
+            photo=data;$('preview').src=data;$('preview').hidden=$('remove').hidden=false;return;
+          }
+        }
+        if(Math.max(c.width,c.height)<160)break;
+      }
+      say('照片压缩失败，请换一张');
+    }catch(e){if(flow===at)say(e.message)}finally{URL.revokeObjectURL(url);pick.disabled=send.disabled=false}
+  };
+  bind('send',async()=>{
+    if(!canBless()||modal!=='editBox')return;
+    if(!$('words').value.trim())return say('先写点祝福吧');
+    // Unlock audio in the user gesture, play the chime only on success.
+    if(sound)try{
+      audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+      audio.resume();
+    }catch(e){}
+    const at=flow,target=id;
+    const active=()=>flow===at && modal==='editBox' && id===target && canBless();
+    const r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo},null,active);
+    if(!r || !active())return;
+    room.messages=room.messages.filter(m=>m.id!==r.message.id).concat(r.message);room.msgCount=r.msgCount;
+    $('words').value=$('author').value='';$('words').oninput();clearPic();
+    close();
+    const celebration=flow;
+    render(r.message.id);
+    for(let i=0;i<4;i++)setTimeout(()=>{
+      if(celebration===flow && canBless())burst(20+i*20,30+i%2*25);
+    },i*120);
+    successTimer=setTimeout(()=>{
+      if(celebration!==flow || modal || target!==id || !canBless())return;
+      $('successText').textContent=room.unlocked?'朋友现在就能拆开啦':'等跨年钟声响起，再来拆开吧';
+      show('successBox','祝福挂好啦！');
+    },830);
+  });
+}
 function list(focus){
   show('listBox',room.unlocked?'树上的祝福':'封存中的祝福');
-  $('summary').textContent=room.msgCount?(room.unlocked?'新年快乐！':'北京时间 2027 年 1 月 1 日零点拆开'):'还没有祝福，来挂第一份吧';
+  $('summary').textContent=room.msgCount?(room.unlocked?'新年快乐！':'北京时间 2027 年 1 月 1 日零点拆开'):(visitor?'还没有祝福，来挂第一份吧':'还没有祝福，邀请朋友来挂吧');
   const rows=$('rows');rows.textContent='';
   const items=room.messages.slice().reverse();
   items.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus));
@@ -665,6 +741,7 @@ bind('copy',async()=>{
   catch(e){const a=$('manual');a.hidden=false;a.value=text;a.select();say('请长按选中文字复制')}
 });
 bind('make',async()=>{
+  const shareFlow=flow;
   $('make').textContent='正在制作海报…';
   try{
     const url=link(),name=room.name;
@@ -724,7 +801,7 @@ bind('make',async()=>{
       const qr=await imageFrom('https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=24&color=000000&bgcolor=ffffff&data='+encodeURIComponent(url),true);
       $('poster').src=paint(qr);$('tip').textContent='微信里长按海报，选择保存图片';
     }catch(e){$('poster').src=paint(null);$('tip').textContent='二维码没加载出来，已换成邀请链接。长按或截屏保存'}
-    if(url===link()&&!$('shade').hidden&&!$('shareBox').hidden)show('posterBox','保存邀请海报');
+    if(flow===shareFlow && url===link() && modal==='shareBox')show('posterBox','保存邀请海报');
   }finally{$('make').textContent='保存海报图'}
 });
 (function skyFx(){
@@ -879,6 +956,12 @@ bind('make',async()=>{
   else window.addEventListener('resize',size);
   raf=requestAnimationFrame(frame);
 })();
+if(canBless())mountGuest();
+window.addEventListener('storage',()=>{
+  if(visitor&&!canBless()){
+    token=read('token:'+id);enterOwner();render();
+  }
+});
 audioIcon();render();refresh();tick();setInterval(tick,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setInterval(()=>{if(id&&!document.hidden&&$('shade').hidden)refresh()},60000);
