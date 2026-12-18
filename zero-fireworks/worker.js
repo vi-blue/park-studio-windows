@@ -224,19 +224,26 @@ export default {
 // Offsets are percentages, relative to the visible scene.
 export function getSlotMeta(index){
   if(!Number.isSafeInteger(index)||index<0)throw new RangeError('Invalid slot index');
+  // Anchors sit on the trunk/branches of the artwork (diagonal trunk,
+  // arched upper branch, right-hand branch), clear of the house windows
+  // on the left and of the rabbit and its hanging tag below centre.
+  // Order spreads early ornaments across the tree instead of clustering.
   const slots=[
-    [20,13],[34,13.5],[48,14],[63,14.5],[80,15],
-    [12,21],[27,22],[41,22.5],[55,23],[87,23.5],
-    [19,30],[33,31],[48,31.5],[64,32],[78,32.5],[92,33],
-    [12,39],[28,40],[43,40.5],[60,41],[82,41.5],
-    [35,49],[56,49.5],[72,50]
+    [42,11.2],[71,31],[32,37.5],[55,12.3],[28,28.5],[64,46],
+    [82,23.5],[37,22],[49,29.5],[18,10],[52,44],[67,14.8],
+    [42,41],[25,20.3],[84,30],[60,24],[38,54],[29,12.8],
+    [49,20.8],[38,31],[88,20],[74,44.5],[59,32.5],[91,26.5]
   ];
   const [x,y]=slots[index%24];
   const layer=Math.floor(index/24);
   const offsets=[[0,0],[-6.8,-2.8],[-2.6,-3.7],[3.4,-3.7],[-3.4,3.7],
                  [0,1.9],[3.7,-1.8],[-3.7,1.8],[0,-1.9]];
   const [offsetX,offsetY]=offsets[layer%offsets.length];
-  const type=y<=48||Math.abs(x-50)>=18?'lantern':'redpack';
+  // Deterministic pseudo-random by index (stable across refreshes):
+  // lantern:redpack is about 3:7, independent of slot position.
+  let seed=Math.imul(index+1,0x9e3779b1)>>>0;
+  seed=(seed^(seed>>>15))>>>0;
+  const type=seed/4294967296<0.3?'lantern':'redpack';
   return {x,y,type,offsetX,offsetY,zIndex:index+1};
 }
 
@@ -270,8 +277,8 @@ h1{font-size:clamp(28px,8vw,39px);letter-spacing:3px;text-shadow:0 2px 10px #100
 .tag:active{transform:none}
 .tag.stacked:not(:hover):not(:focus):not(.front) .swing{zoom:.78}
 .swing{display:flex;align-items:center;flex-direction:column;transform-origin:50% 0;animation:sway 3.6s ease-in-out infinite alternate;filter:drop-shadow(0 2px 2px #270a06ad);pointer-events:none}
-.charm{height:calc(var(--unit) * 36);width:calc(var(--unit) * 30);display:flex;align-items:center;flex-direction:column}
-.charm:before{content:"";width:1.5px;height:20%;background:#f9bc56;box-shadow:1px 0 #a22612}
+.charm{height:calc(var(--unit) * 38);width:calc(var(--unit) * 30);display:flex;align-items:center;flex-direction:column}
+.charm:before{content:"";width:2px;height:24%;border-radius:2px;background:linear-gradient(#ffd98a,#c93a22);box-shadow:1px 0 #a22612}
 .lantern .shape{width:95%;height:58%;background:radial-gradient(ellipse at 43% 53%,#ff8733,#ed2c11 56%,#930c0c 86%);border-radius:48%;border:1px solid #ffb141;box-shadow:0 0 7px #f85a1b99,inset 0 -2px 3px #921310;position:relative}
 .lantern .shape:before,.lantern .shape:after{position:absolute;content:"";top:-1px;bottom:-1px;left:17%;right:17%;border:1px solid #ffb54aab;border-radius:50%}
 .lantern .shape:after{left:36%;right:36%}
