@@ -294,11 +294,11 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 #clock b{color:#ffce68;font:700 18px Georgia,"Times New Roman",serif;margin:0 3px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(255,180,60,.35)}
 #scene{position:relative;margin:-40px 0 0;min-height:min(152vw,821px);overflow:hidden;background:linear-gradient(180deg,#6d28c9,#341060 82%);flex:1 1 auto;isolation:isolate}
 #tree,#veil,#sky,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom}
-#tree{z-index:0;transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
-#veil{z-index:1;background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
-#sky,#fx{pointer-events:none}#sky{z-index:2;display:block;mix-blend-mode:screen;opacity:.94}#fx{z-index:3}#sign{position:absolute;left:14px;bottom:92px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
+#tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
+#veil{background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
+#sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;left:14px;bottom:92px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
 #sign b{font: bold 17px Georgia;color:#bf1621}
-#tags{z-index:4;isolation:isolate;pointer-events:none;--unit:1px}
+#tags{isolation:isolate;pointer-events:none;--unit:1px}
 .tag{position:absolute;display:flex;align-items:flex-start;justify-content:center;pointer-events:auto;width:var(--plate);margin-left:calc(var(--plate) * -.5);outline-offset:3px;line-height:1;touch-action:manipulation}
 .tag:focus,.tag:hover,.tag.front{z-index:1000!important}
 .tag:active{transform:none}
@@ -320,7 +320,8 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 .tag.fresh{z-index:999!important;animation:hang .76s cubic-bezier(.22,.7,.3,1) both}
 @keyframes hang{0%{transform:translateY(-14px) scale(.8);opacity:0}55%{transform:translateY(6px) scale(1.08);opacity:1}76%{transform:translateY(-4px)}100%{transform:translateY(0) scale(1);opacity:1}}
 @keyframes sway{from{transform:rotate(calc(var(--sway,5deg)*-1))}to{transform:rotate(var(--sway,5deg))}}
-@media(prefers-reduced-motion:reduce){.tag.fresh,.swing{animation:none}}
+@keyframes swayGentle{from{transform:rotate(calc(var(--sway,5deg)*-.35))}to{transform:rotate(calc(var(--sway,5deg)*.35))}}
+@media(prefers-reduced-motion:reduce){.tag.fresh{animation:none}.swing{animation:swayGentle calc(var(--sway-dur,3.8s)*1.8) ease-in-out infinite alternate}}
 .light,.star{position:absolute;display:block;background:#fff9ca;border-radius:100%;width:6px;height:6px;box-shadow:0 0 7px 4px #ffd45c,0 0 23px 12px #ff9b28;animation:pulse 1.5s infinite alternate}
 .star{font-size:32px;color:#fff5ae;text-shadow:0 0 12px gold;width:auto;height:auto;background:none;box-shadow:none;left:60%;top:12%}
 @keyframes pulse{to{opacity:.45;transform:scale(.7)}}
@@ -345,9 +346,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 .row img,#preview{display:block;max-width:100%;max-height:320px;border-radius:10px;margin:8px auto}
 #poster{display:block;width:100%;max-height:63vh;object-fit:contain;-webkit-touch-callout:default}
 #toast{position:fixed;z-index:9;bottom:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:10px 17px;border-radius:15px;color:#fff8e7;background:rgba(52,16,96,.93);text-align:center}
-/* Desktop Windows often reports reduced motion when animation effects are off;
-   keep the requested snow/fireworks visible, just gentler. */
-@media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake{animation-duration:18s!important;opacity:.78!important}#sky{display:block}}
+@media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake,#sky{display:block}}
 </style></head><body>
 <main>
 <header><small>✦　零点 · 2027　✦</small><span id="soundTip">点这里打开音乐</span><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
@@ -460,9 +459,13 @@ document.addEventListener('visibilitychange',()=>{const b=$('bgm');if(!b)return;
 function dot(cls,x,y){
   const d=document.createElement('i');d.className=cls;d.style.left=x+'%';d.style.top=y+'%';$('fx').appendChild(d);return d;
 }
+// Reduced-motion (e.g. Windows with animation effects off) must not blank
+// the scene: snow and fireworks stay visible, just fewer and slower.
+const reducedMotion=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
 function snow(count){
-  for(let i=0;i<count;i++){
-    const d=dot('flake',Math.random()*100,0),size=3+Math.random()*3.4,dur=8+Math.random()*5;
+  const total=reducedMotion?Math.max(14,Math.ceil(count*.65)):count;
+  for(let i=0;i<total;i++){
+    const d=dot('flake',Math.random()*100,0),size=3+Math.random()*3.4,dur=(8+Math.random()*5)*(reducedMotion?1.8:1);
     d.style.width=d.style.height=size.toFixed(1)+'px';
     d.style.opacity=(.55+Math.random()*.4).toFixed(2);
     d.style.animationDuration=dur.toFixed(1)+'s';
@@ -792,9 +795,8 @@ bind('make',async()=>{
 (function skyFx(){
   const cv=$('sky');
   if(!cv||!cv.getContext)return;
-  const reducedMotion=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
   const g=cv.getContext('2d'),hues=[8,42,335,205,265];
-  let W=0,H=0,parts=[],rockets=[],flashes=[],last=0,nextLaunch=350,raf=0,ci=0;
+  let W=0,H=0,parts=[],rockets=[],flashes=[],last=0,nextLaunch=reducedMotion?900:750,raf=0,ci=0;
   let mask=null,maskW=0,maskH=0,maskFromImage=false;
   function clamp01(v){return v<0?0:v>1?1:v}
   // The hero image is opaque, so the fireworks cannot literally sit behind it.
@@ -856,16 +858,16 @@ bind('make',async()=>{
       vy:-Math.sqrt(2*grav*Math.max(40,startY-targetY)),
       hue:hues[ci++%hues.length],emit:0
     });
-    nextLaunch=now+(reducedMotion?3600+Math.random()*1800:2400+Math.random()*2100);
+    nextLaunch=now+(2400+Math.random()*2100)*(reducedMotion?1.9:1);
   }
   function boom(r){
     const scale=Math.max(.72,Math.min(1.15,Math.min(W,H)/390));
     flashes.push({x:r.x,y:r.y,hue:r.hue,life:0,max:230,r:(34+Math.random()*14)*scale});
-    const n=(reducedMotion?38:58)+Math.floor(Math.random()*18);
+    const n=Math.round((58+Math.floor(Math.random()*18))*(reducedMotion?.62:1));
     for(let i=0;i<n;i++){
       const layer=Math.random();
       const speedFactor=layer<.58?.78+Math.random()*.24:(layer<.9?.34+Math.random()*.42:1.02+Math.random()*.18);
-      const a=Math.random()*Math.PI*2,speed=speedFactor*(118+Math.random()*48)*scale;
+      const a=Math.random()*Math.PI*2,speed=speedFactor*(118+Math.random()*48)*scale*(reducedMotion?.85:1);
       const spark=Math.random()<.16;
       parts.push({
         x:r.x,y:r.y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed*.94,
