@@ -385,18 +385,19 @@ function hasBlessed(){return !!(id&&read('blessed:'+id))}
 let timer,offset=0,visitor=new URLSearchParams(location.search).has('room');
 let id=visitor?new URLSearchParams(location.search).get('room'):read('room');
 if(visitor&&read('room')===id)visitor=false;
-let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),photo='',sound=read('sound')==='on',audio,loading=false,checking=false;
+let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),photo='',sound=read('sound')==='on',audio,lastPop=0,loading=false,checking=false;
 const path=()=>'/api/rooms/'+id;
 const link=()=>'https://go.lingdian2027.top/?room='+id;
 function say(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function show(box,title){
   if(sound)bgmSync();
+  pop();
   $('heading').textContent=title;
   document.querySelectorAll('section>div').forEach(el=>el.hidden=el.id!==box);
   $('shade').hidden=false;$('close').hidden=box==='codeBox';
   document.querySelector('section').scrollTop=0;
 }
-function close(){$('shade').hidden=true;$('code').textContent='';if(sound)bgmSync()}
+function close(){pop();$('shade').hidden=true;$('code').textContent='';if(sound)bgmSync()}
 $('close').onclick=$('back').onclick=close;
 async function api(url,method='GET',data,auth){
   const headers={'Content-Type':'application/json'};
@@ -436,6 +437,38 @@ function tick(){
   }
 }
 function audioIcon(){$('sound').textContent=sound?'♫':'♫̸';$('sound').setAttribute('aria-pressed',String(sound));$('soundTip').hidden=sound}
+// Crisp bubble pop for buttons, ornaments and dialog open/close:
+// short sine downsweep synthesized with WebAudio (no audio file),
+// quiet gain, and silent while the sound switch is off. The 45ms
+// guard keeps one tap from double-popping when a button click also
+// opens or closes a dialog.
+function pop(){
+  if(!sound)return;
+  const now=performance.now();
+  if(now-lastPop<45)return;
+  lastPop=now;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    if(audio.state==='suspended')audio.resume();
+    const t=audio.currentTime,o=audio.createOscillator(),g=audio.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(920,t);
+    o.frequency.exponentialRampToValueAtTime(460,t+.09);
+    g.gain.setValueAtTime(.0001,t);
+    g.gain.exponentialRampToValueAtTime(.04,t+.012);
+    g.gain.exponentialRampToValueAtTime(.0001,t+.11);
+    o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.12);
+  }catch(e){}
+}
+// Capture phase: pop before handlers disable the button or open a
+// dialog (the guard above then absorbs the dialog's own pop).
+// Ornaments are buttons too, so they are covered here. The sound
+// switch pops in its own handler, after the toggle, so turning
+// sound off stays silent and turning it on pops once.
+document.addEventListener('click',e=>{
+  const el=e.target.closest&&e.target.closest('button');
+  if(el&&!el.disabled&&el.id!=='sound')pop();
+},true);
 function ring(){
   if(navigator.vibrate)navigator.vibrate(30);
   if(!sound)return;
@@ -450,7 +483,7 @@ function ring(){
   }catch(e){}
 }
 function bgmSync(){const b=$('bgm');if(!b)return;b.loop=true;b.volume=.55;if(sound){if(b.paused)b.play().catch(()=>{})}else b.pause()}
-$('sound').onclick=()=>{sound=!sound;save('sound',sound?'on':'off');audioIcon();bgmSync();ring()};
+$('sound').onclick=()=>{sound=!sound;save('sound',sound?'on':'off');audioIcon();bgmSync();pop()};
 // Background music loops across every view (dialogs, poster, visitor page):
 // any interaction or view switch re-asserts playback while sound is on.
 document.addEventListener('pointerdown',()=>{if(sound)bgmSync()});
