@@ -1,4 +1,5 @@
-// 零点旋转木马 v4.1 · 极简互动版（主视觉换新版大图：马更小更多，/assets/carousel.webp 内嵌）
+// 零点旋转木马 v4.2 · CSS 3D 真旋转（preserve-3d 转台匀速 rotateY，马车/长椅/茶杯座齐全，鬃毛统一浅蓝，画面做减法）
+// v4.1：主图 /assets/carousel.webp 内嵌保留作海报场景与分享图
 // v3.9：旋转木马主题：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
 // v3.7：跨年小窝可进入房间，固定室内场景，房主摆家具（沙发/抱枕/玩偶等 12 种），布置存服务器。
 // v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
@@ -1596,7 +1597,6 @@ const HTML = `<!DOCTYPE html>
   <meta property="og:description" content="来我的旋转木马挂个祝福吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
   <meta property="og:url" content="https://go.lingdian2027.top/" />
   <meta property="og:image" content="https://go.lingdian2027.top/assets/carousel.webp" />
-  <link rel="preload" as="image" href="/assets/carousel.webp" type="image/webp" fetchpriority="high" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="零点旋转木马 · 朋友的祝福，零点一起打开" />
   <meta name="twitter:description" content="来我的旋转木马挂个祝福吧。零点前只能看到谁来过，零点一起打开。" />
@@ -2472,57 +2472,148 @@ const HTML = `<!DOCTYPE html>
       -webkit-tap-highlight-color: transparent; }
     #carouselScene svg { width: 100%; height: 100%; display: block; overflow: visible;
       filter: drop-shadow(0 18px 28px rgba(3,8,30,0.45)); }
-    #carouselRotor { transform-box: fill-box; transform-origin: 50% 50%;
-      animation: carouselIdle 7s ease-in-out infinite alternate; }
-    @keyframes carouselIdle {
-      from { transform: translateX(-7px) scaleX(0.985); }
-      to { transform: translateX(7px) scaleX(1.015); }
-    }
-    #carouselScene.spinning #carouselRotor { animation: carouselSpinOnce 1.25s cubic-bezier(.3,.7,.3,1); }
-    @keyframes carouselSpinOnce {
-      0% { transform: translateX(0) scaleX(1); }
-      25% { transform: translateX(10px) scaleX(0.08); }
-      50% { transform: translateX(0) scaleX(-1); }
-      75% { transform: translateX(-10px) scaleX(-0.08); }
-      100% { transform: translateX(0) scaleX(1); }
-    }
-    .carousel-horse-bob { transform-box: fill-box; transform-origin: 50% 50%;
-      animation: horseBob 2.2s ease-in-out infinite alternate; }
-    @keyframes horseBob { from { transform: translateY(-7px) rotate(-1.2deg); } to { transform: translateY(8px) rotate(1.2deg); } }
     .carousel-light { animation: carouselLightTwinkle 1.15s ease-in-out infinite alternate; }
     @keyframes carouselLightTwinkle { from { opacity: 0.45; } to { opacity: 1; } }
     body.carousel-celebrate .carousel-light { animation: carouselLightFlash 0.32s ease-in-out infinite alternate; }
     @keyframes carouselLightFlash { from { opacity: 0.25; } to { opacity: 1; } }
     body.carousel-celebrate #carouselScene svg { filter: drop-shadow(0 0 26px rgba(255,214,107,0.75)); }
     @media (prefers-reduced-motion: reduce) {
-      #carouselRotor, .carousel-horse-bob, .carousel-light { animation: none !important; }
+      .carousel-light { animation: none !important; }
     }
 
     /* ===== v4.1 主视觉大图：夜空雪地粉色旋转木马（马更小更多） ===== */
     #carouselScene { top: 22.5vh; width: min(94vw, calc(55vh * 0.6667), 520px); height: auto;
       aspect-ratio: 2 / 3; background: #16264f; border-radius: 28px;
       box-shadow: 0 24px 48px rgba(3,8,30,0.55); }
-    #carouselScene > svg { position: absolute; inset: 0; opacity: 0; }
-    #carouselScene.hero-failed > svg { opacity: 1; }
-    #carouselHeroWrap { position: absolute; inset: 0; border-radius: 28px; overflow: hidden;
-      background: linear-gradient(180deg, #12225c, #27407e); }
-    #carouselScene.hero-failed #carouselHeroWrap { display: none; }
-    #carouselHero { width: 100%; height: 100%; display: block; object-fit: cover;
-      border-radius: 28px; user-select: none; -webkit-user-drag: none; pointer-events: none; }
-    #carouselScene.spinning #carouselHeroWrap { animation: carouselHeroSpin 1.25s cubic-bezier(.3,.7,.3,1); }
-    @keyframes carouselHeroSpin {
-      0% { transform: translateX(0) scale(1) rotate(0deg); }
-      25% { transform: translateX(8px) scale(0.96, 1.02) rotate(1.6deg); }
-      50% { transform: translateX(0) scale(1.04) rotate(0deg); }
-      75% { transform: translateX(-8px) scale(0.96, 1.02) rotate(-1.6deg); }
-      100% { transform: translateX(0) scale(1) rotate(0deg); }
-    }
-    body.carousel-celebrate #carouselHero { filter: drop-shadow(0 0 26px rgba(255,214,107,0.75)) saturate(1.15); }
     #ornamentLayer { position: absolute; inset: 0; z-index: 5; }
     #emptySky { top: 52vh; }
     @media (prefers-reduced-motion: reduce) {
-      #carouselScene.spinning #carouselHeroWrap { animation: none !important; }
+      }
+
+    /* ===== v4.2 CSS 3D 真旋转 + 简洁画面（做减法） ===== */
+    #skyDecor { display: none; } /* 去掉远山雪松杂乱装饰，夜空只留干净渐变 */
+    #carouselScene { top: 20.5vh; width: min(96vw, 560px); height: min(55vh, 500px);
+      aspect-ratio: auto; background: transparent; border-radius: 0; box-shadow: none;
+      overflow: visible; --orbit-r: clamp(118px, 33vw, 202px); }
+    .scene-sky { position: absolute; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 12% 14%, rgba(255,255,255,0.9) 0 1.6px, transparent 2.6px),
+        radial-gradient(circle at 86% 10%, rgba(255,255,255,0.8) 0 1.4px, transparent 2.4px),
+        radial-gradient(circle at 70% 26%, rgba(255,255,255,0.55) 0 1.2px, transparent 2.2px),
+        radial-gradient(circle at 24% 32%, rgba(255,255,255,0.5) 0 1.2px, transparent 2.2px),
+        radial-gradient(ellipse 62% 30% at 50% 88%, rgba(238,244,251,0.16), transparent 70%); }
+    .scene-moon { position: absolute; left: 7%; top: 4%; width: 34px; height: 34px; border-radius: 50%;
+      background: #eef3fc; box-shadow: 0 0 34px 10px rgba(207,224,255,0.35); pointer-events: none; }
+    .scene-note { position: absolute; color: rgba(244,180,210,0.75); font-size: 20px; pointer-events: none; }
+    .stage3d { position: absolute; inset: 0; perspective: 950px; perspective-origin: 50% 40%; }
+    .rotor3d { position: absolute; left: 50%; top: 57%; width: 0; height: 0;
+      transform-style: preserve-3d; animation: rotor3dSpin 36s linear infinite; will-change: transform; }
+    @keyframes rotor3dSpin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+    .ride-unit { position: absolute; left: 0; top: 0; width: 98px; height: 132px;
+      margin: -66px 0 0 -49px; transform: rotateY(var(--a)) translateZ(var(--orbit-r));
+      transform-style: preserve-3d; backface-visibility: visible; }
+    .ride-unit.wide { width: 112px; margin-left: -56px; }
+    .ride-bob { width: 100%; height: 100%; animation: rideBob 2.4s ease-in-out infinite alternate; }
+    @keyframes rideBob { from { transform: translateY(-7px); } to { transform: translateY(8px); } }
+    .ride-bob svg { width: 100%; height: 100%; overflow: visible;
+      filter: drop-shadow(0 10px 14px rgba(3,8,30,0.4)); }
+    .column-plane { position: absolute; left: 0; top: 0; width: 76px; height: 238px;
+      margin: -202px 0 0 -38px; transform: rotateY(var(--a)); backface-visibility: visible; }
+    .column-plane svg { width: 100%; height: 100%; overflow: visible; }
+    .canopy3d { position: absolute; left: 50%; top: -2%; transform: translateX(-50%);
+      width: min(86%, 470px); z-index: 3; pointer-events: none; }
+    .canopy3d svg { width: 100%; display: block; overflow: visible;
+      filter: drop-shadow(0 14px 22px rgba(3,8,30,0.45)); }
+    .platform3d { position: absolute; left: 50%; top: 63.5%; transform: translateX(-50%);
+      width: min(92%, 510px); z-index: 2; pointer-events: none; }
+    .platform3d svg { width: 100%; display: block; overflow: visible; }
+    #carouselScene.spinning .rotor3d, #carouselScene.spinning .canopy3d { animation-name: rotor3dSpin; }
+    body.carousel-celebrate .canopy3d svg { filter: drop-shadow(0 0 26px rgba(255,214,107,0.8)); }
+    #ornamentLayer { z-index: 6; }
+    .ornament { opacity: 0.92; }
+    #emptySky { top: auto; bottom: 24vh; }
+    @media (prefers-reduced-motion: reduce) {
+      .rotor3d, .ride-bob { animation: none !important; }
     }
+
+    /* ===== v4.2 给朋友送祝福底部面板 ===== */
+    #blessBackdrop { position: fixed; inset: 0; z-index: 40; background: rgba(3,8,30,0.55);
+      opacity: 0; pointer-events: none; transition: opacity 0.25s ease; }
+    #blessBackdrop.open { opacity: 1; pointer-events: auto; }
+    #blessPanel { position: fixed; left: 50%; bottom: 0; z-index: 41; width: min(560px, 100vw);
+      max-height: 88vh; overflow-y: auto; transform: translate(-50%, 105%);
+      transition: transform 0.32s cubic-bezier(.3,.8,.3,1);
+      background: linear-gradient(180deg, #fffdf6, var(--cream)); color: var(--ink);
+      border-radius: 28px 28px 0 0; border: 2px solid #f0dcae; border-bottom: none;
+      box-shadow: 0 -18px 48px rgba(3,8,30,0.5); padding: 14px 18px calc(18px + env(safe-area-inset-bottom)); }
+    #blessPanel.open { transform: translate(-50%, 0); }
+    .bless-grab { width: 44px; height: 5px; border-radius: 999px; background: #e7c98a; margin: 0 auto 12px; }
+    .bless-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .bless-head h3 { font-size: 20px; margin: 0; }
+    #blessClose { background: none; border: none; font-size: 20px; color: var(--ink-soft); padding: 4px 8px; }
+    .remind-row { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin: 12px 0 4px; padding: 12px 14px; background: #fffdf6; border: 1.5px solid #ecd9ac; border-radius: 16px; }
+    .remind-row .remind-text { font-size: 15px; font-weight: 700; }
+    .remind-row .remind-sub { font-size: 12px; color: var(--ink-soft); font-weight: 400; margin-top: 2px; }
+    .switch { position: relative; width: 52px; height: 30px; flex: none; }
+    .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; }
+    .switch .track { position: absolute; inset: 0; border-radius: 999px; background: #e5d9bd; transition: background 0.2s; pointer-events: none; }
+    .switch .track::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px;
+      border-radius: 50%; background: #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.25); transition: transform 0.2s; }
+    .switch input:checked + .track { background: #f472b6; }
+    .switch input:checked + .track::after { transform: translateX(22px); }
+    .bless-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+    .bless-card { background: #fffdf6; border: 2px solid #ecd9ac; border-radius: 20px;
+      padding: 16px 8px 13px; text-align: center; color: var(--ink); box-shadow: 0 5px 14px rgba(138,109,59,0.13); }
+    .bless-card .bc-icon { font-size: 30px; display: block; margin-bottom: 7px; }
+    .bless-card .bc-title { font-size: 15px; font-weight: 800; display: block; }
+    .bless-card .bc-sub { font-size: 12px; color: var(--ink-soft); display: block; margin-top: 4px; line-height: 1.45; }
+    .bless-visit { display: flex; gap: 8px; margin: 6px 0 4px; }
+    #blessDoorInput { flex: 1; min-width: 0; text-align: center; font-size: 15px; letter-spacing: 2px;
+      padding: 12px 8px; border-radius: 14px; border: 2px solid #ecd9ac; background: #ffffff; color: var(--ink); }
+    #blessPasteBtn, #blessGoBtn { padding: 12px 16px; font-size: 15px; font-weight: 700; border-radius: 14px; }
+    #blessPasteBtn { background: #fffdf6; border: 2px solid #ecd9ac; color: var(--ink-soft); }
+    .bless-recent-title { font-size: 15px; font-weight: 800; margin: 16px 0 8px; }
+    .recent-item { display: flex; align-items: center; justify-content: space-between; width: 100%;
+      background: #fffdf6; border: 1.5px solid #ecd9ac; border-radius: 16px; padding: 12px 14px;
+      margin-bottom: 8px; color: var(--ink); font-size: 15px; text-align: left; }
+    .recent-item .recent-code { color: #b45309; font-weight: 800; letter-spacing: 2px; }
+    .recent-empty { color: var(--ink-soft); font-size: 14px; padding: 6px 2px 2px; }
+    #copyDoorCodeBtn { width: 100%; margin-top: 14px; padding: 15px; font-size: 16px; font-weight: 800;
+      border-radius: 16px; background: #fff3d9; border: 2px dashed #e7c98a; color: #b45309; }
+
+    /* ===== v4.2 参考图元素：倒计时胶囊/木牌/三步/双大按钮/荣耀墙 ===== */
+    #heroCountdown { display: inline-block; margin-top: 10px; padding: 7px 18px; border-radius: 999px;
+      background: rgba(10,22,56,0.55); border: 1.5px solid rgba(255,214,107,0.55);
+      color: #f8fafc; font-size: 14px; font-weight: 600; backdrop-filter: blur(8px); }
+    #heroCountdown b { color: #ffd66b; font-size: 17px; font-variant-numeric: tabular-nums; }
+    #wishSign { position: absolute; right: 2%; bottom: 9%; z-index: 4; pointer-events: none;
+      background: linear-gradient(180deg, #a9743f, #8a5a2e); color: #fff8ec;
+      border: 2.5px solid #6d4423; border-radius: 10px; padding: 8px 12px;
+      font-size: 13px; font-weight: 800; text-align: center; line-height: 1.35;
+      box-shadow: 0 10px 20px rgba(3,8,30,0.45); transform: rotate(-3deg); }
+    #wishSign b { color: #ffd66b; font-size: 18px; }
+    #wishSign::before { content: ''; position: absolute; left: 50%; top: -14px; width: 6px; height: 14px;
+      background: #6d4423; transform: translateX(-50%); border-radius: 3px; }
+    .steps3 { display: flex; align-items: center; justify-content: center; gap: 7px;
+      color: var(--ink-soft); font-size: 13px; font-weight: 700; padding: 2px 0 4px; }
+    .steps3 .step-num { display: inline-grid; place-items: center; width: 19px; height: 19px;
+      border-radius: 50%; background: #f472b6; color: #ffffff; font-size: 12px; margin-right: 4px; }
+    .steps3 .step-arrow { color: #d8b978; }
+    #dualBtns #giveBtn { background: #fffdf6; color: var(--ink); border: 2px solid #ecd9ac;
+      box-shadow: 0 6px 16px rgba(138,109,59,0.16); }
+    #dualBtns #inviteBtn { background: linear-gradient(180deg, #f87171, #dc2626); color: #ffffff;
+      border: 2px solid #b91c1c; box-shadow: 0 8px 20px rgba(220,38,38,0.35); }
+    #gloryBtn, #selfBtn { position: fixed; top: 54px; z-index: 12; padding: 7px 14px;
+      border-radius: 999px; font-size: 13px; font-weight: 800;
+      background: rgba(10,22,56,0.55); color: #fde68a; border: 1.5px solid rgba(255,214,107,0.55);
+      backdrop-filter: blur(8px); }
+    #gloryBtn { left: 12px; }
+    #selfBtn { right: 12px; }
+    .glory-item { display: flex; align-items: center; gap: 10px; padding: 9px 4px;
+      border-bottom: 1px dashed #ecd9ac; font-size: 15px; }
+    .glory-item .glory-rank { width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+      border-radius: 50%; background: #fff3d9; border: 1.5px solid #e7c98a; font-weight: 800; color: #b45309; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -2579,67 +2670,116 @@ const HTML = `<!DOCTYPE html>
   </svg></div>
 
 
-  <div id="carouselScene" role="button" aria-label="零点旋转木马，点一下转一圈" title="点一下转一圈">
-    <svg viewBox="0 0 640 460" aria-hidden="true">
-      <defs>
-        <linearGradient id="carouselColumn" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#f7c8d8"/><stop offset="0.28" stop-color="#fff8ec"/>
-          <stop offset="0.52" stop-color="#bfe3f2"/><stop offset="0.76" stop-color="#fff3d9"/>
-          <stop offset="1" stop-color="#e8a7bf"/>
-        </linearGradient>
-        <radialGradient id="carouselGlow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.55"/>
-          <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
-        </radialGradient>
-        <clipPath id="canopyClip"><path d="M64 174 Q320 96 576 174 L548 204 Q320 142 92 204 Z"/></clipPath>
-        <g id="carouselHorse">
-          <path d="M-52 8 Q-76 -8 -70 -34 Q-48 -18 -38 2Z" fill="var(--saddle)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M-42 28 L-52 66 M-24 34 L-18 70 M34 34 L28 70 M50 24 L62 58" stroke="currentColor" stroke-width="13" stroke-linecap="round"/>
-          <path d="M-56 66 h14 M-25 70 h14 M21 70 h14 M55 58 h14" stroke="#8a5a3b" stroke-width="7" stroke-linecap="round"/>
-          <ellipse cx="0" cy="8" rx="58" ry="34" fill="currentColor" stroke="#fff" stroke-width="4"/>
-          <path d="M38 -8 Q54 -42 78 -48 L94 -34 Q92 -16 72 -12 L54 8Z" fill="currentColor" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
-          <path d="M48 -34 Q42 -58 58 -66 L66 -46 Q56 -38 58 -22Z" fill="var(--saddle)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M42 -30 Q28 -48 36 -62 Q52 -50 52 -28Z" fill="var(--saddle)"/>
-          <path d="M-28 -18 Q0 -34 30 -18 L24 12 Q0 2 -22 12Z" fill="var(--saddle)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
-          <path d="M-18 -8 h38" stroke="#ffd66b" stroke-width="5" stroke-linecap="round"/>
-          <circle cx="76" cy="-34" r="4.5" fill="#4a3520"/>
-          <circle cx="86" cy="-22" r="6" fill="#f9a8c9" opacity="0.9"/>
-          <path d="M88 -18 q5 4 0 8" stroke="#8a5a3b" stroke-width="3" fill="none" stroke-linecap="round"/>
-          <circle cx="0" cy="-2" r="9" fill="#ffd66b" stroke="#fff" stroke-width="3"/>
-        </g>
-      </defs>
-      <ellipse cx="320" cy="252" rx="300" ry="205" fill="url(#carouselGlow)"/>
-      <ellipse cx="320" cy="424" rx="292" ry="30" fill="#eef4fb"/>
-      <ellipse cx="320" cy="414" rx="252" ry="25" fill="#ffffff"/>
-      <use href="#pineTree" transform="translate(34 420) scale(0.92)"/>
-      <use href="#pineTree" transform="translate(606 420) scale(-0.92 0.92)"/>
-      <use href="#nestLantern" transform="translate(74 330) scale(0.9)"/>
-      <use href="#nestLantern" transform="translate(566 330) scale(0.9)"/>
-      <g id="carouselRotor">
-        <rect x="282" y="188" width="76" height="196" rx="24" fill="url(#carouselColumn)" stroke="#fff" stroke-width="4"/>
-        <path d="M301 196 v180 M320 192 v188 M339 196 v180" stroke="rgba(255,255,255,0.75)" stroke-width="5"/>
-        <circle cx="320" cy="244" r="24" fill="#fff8ec" stroke="#f5a623" stroke-width="5"/>
-        <path d="M320 226 l5.5 12 13 1.6 -9.6 8.8 2.6 12.8 -11.5 -6.4 -11.5 6.4 2.6 -12.8 -9.6 -8.8 13 -1.6Z" fill="#ffd66b" stroke="#d97706" stroke-width="2.4" stroke-linejoin="round"/>
-        <g stroke="#f6c453" stroke-width="8" stroke-linecap="round">
-          <line x1="132" y1="196" x2="132" y2="384"/><line x1="228" y1="196" x2="228" y2="384"/>
-          <line x1="412" y1="196" x2="412" y2="384"/><line x1="508" y1="196" x2="508" y2="384"/>
-        </g>
-        <g transform="translate(132 302) scale(0.82 0.82)" style="color:#f9a8c9;--saddle:#7cc4e8"><g class="carousel-horse-bob" style="animation-delay:0s"><use href="#carouselHorse"/></g></g>
-        <g transform="translate(228 326) scale(0.72 0.72)" style="color:#8ecae6;--saddle:#f49ac1"><g class="carousel-horse-bob" style="animation-delay:-0.7s"><use href="#carouselHorse"/></g></g>
-        <g transform="translate(412 326) scale(-0.72 0.72)" style="color:#ffd66b;--saddle:#e85d75"><g class="carousel-horse-bob" style="animation-delay:-1.1s"><use href="#carouselHorse"/></g></g>
-        <g transform="translate(508 302) scale(-0.82 0.82)" style="color:#a7e8bd;--saddle:#f5a623"><g class="carousel-horse-bob" style="animation-delay:-0.35s"><use href="#carouselHorse"/></g></g>
-        <ellipse cx="320" cy="398" rx="238" ry="34" fill="#e85d75" stroke="#fff" stroke-width="5"/>
-        <ellipse cx="320" cy="388" rx="238" ry="34" fill="#fff3d9" stroke="#f0dcae" stroke-width="4"/>
-        <path d="M96 388 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0" fill="none" stroke="#e85d75" stroke-width="7" stroke-linecap="round"/>
+  <div id="carouselScene" role="button" aria-label="零点旋转木马，点一下放音乐盒" title="点一下放音乐盒">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="rideHorse" viewBox="-60 -78 120 156">
+<line x1="0" y1="-78" x2="0" y2="62" stroke="#f6c453" stroke-width="5" stroke-linecap="round"/>
+<path d="M-34 6 Q-54 -6 -50 -28 Q-32 -14 -26 4Z" fill="#a8d8f0" stroke="#2b2118" stroke-width="3.4" stroke-linejoin="round"/>
+<path d="M-30 26 L-40 58 M-14 30 L-10 62 M24 30 L20 62 M38 22 L48 52" stroke="#2b2118" stroke-width="11" stroke-linecap="round"/>
+<path d="M-30 26 L-40 58 M-14 30 L-10 62 M24 30 L20 62 M38 22 L48 52" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round"/>
+<ellipse cx="0" cy="8" rx="42" ry="25" fill="#ffffff" stroke="#2b2118" stroke-width="3.6"/>
+<path d="M26 -6 Q38 -34 58 -40 L70 -28 Q68 -12 52 -9 L38 8Z" fill="#ffffff" stroke="#2b2118" stroke-width="3.6" stroke-linejoin="round"/>
+<path d="M34 -28 Q26 -52 42 -60 L48 -40 Q40 -32 42 -16Z" fill="#a8d8f0" stroke="#2b2118" stroke-width="3.2" stroke-linejoin="round"/>
+<path d="M30 -24 Q18 -40 26 -52 Q40 -42 38 -20Z" fill="#a8d8f0"/>
+<path d="M-20 -13 Q0 -25 22 -13 L17 10 Q0 2 -16 10Z" fill="#f49ac1" stroke="#2b2118" stroke-width="3.4" stroke-linejoin="round"/>
+<path d="M-12 -5 h26" stroke="#ffd66b" stroke-width="4" stroke-linecap="round"/>
+<circle cx="56" cy="-28" r="3.6" fill="#2b2118"/><circle cx="64" cy="-17" r="5" fill="#f9a8c9"/>
+<path d="M66 -13 q4 3.4 0 7" stroke="#2b2118" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<circle cx="1" cy="-1" r="7" fill="#ffd66b" stroke="#2b2118" stroke-width="2.6"/>
+</symbol>
+<symbol id="rideCarriage" viewBox="-64 -78 128 156">
+<line x1="0" y1="-78" x2="0" y2="-34" stroke="#f6c453" stroke-width="5" stroke-linecap="round"/>
+<circle cx="0" cy="-38" r="7" fill="#ffd66b" stroke="#2b2118" stroke-width="3"/>
+<path d="M-46 34 Q-50 -22 0 -30 Q50 -22 46 34 Q22 48 0 48 Q-22 48 -46 34Z" fill="#f6a83c" stroke="#2b2118" stroke-width="3.6" stroke-linejoin="round"/>
+<path d="M-26 40 Q-30 -14 0 -28 M26 40 Q30 -14 0 -28 M0 46 V-29" stroke="#d97706" stroke-width="3" fill="none"/>
+<rect x="-30" y="-16" width="60" height="34" rx="14" fill="#fff3d9" stroke="#2b2118" stroke-width="3.4"/>
+<path d="M-30 -2 Q0 -14 30 -2" stroke="#f49ac1" stroke-width="6" fill="none" stroke-linecap="round"/>
+<circle cx="-18" cy="2" r="3" fill="#2b2118"/><circle cx="18" cy="2" r="3" fill="#2b2118"/>
+<path d="M-8 9 Q0 15 8 9" stroke="#2b2118" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<circle cx="-27" cy="8" r="5" fill="#f9a8c9"/><circle cx="27" cy="8" r="5" fill="#f9a8c9"/>
+<path d="M-52 48 Q0 62 52 48 L46 62 Q0 74 -46 62Z" fill="#f49ac1" stroke="#2b2118" stroke-width="3.4" stroke-linejoin="round"/>
+<circle cx="-34" cy="66" r="11" fill="#fff8ec" stroke="#2b2118" stroke-width="3.4"/><circle cx="34" cy="66" r="11" fill="#fff8ec" stroke="#2b2118" stroke-width="3.4"/>
+<circle cx="-34" cy="66" r="3.4" fill="#f6c453"/><circle cx="34" cy="66" r="3.4" fill="#f6c453"/>
+</symbol>
+<symbol id="rideBench" viewBox="-64 -78 128 156">
+<line x1="-38" y1="-78" x2="-38" y2="40" stroke="#f6c453" stroke-width="5" stroke-linecap="round"/>
+<line x1="38" y1="-78" x2="38" y2="40" stroke="#f6c453" stroke-width="5" stroke-linecap="round"/>
+<path d="M-48 -18 Q0 -34 48 -18 L48 18 Q0 4 -48 18Z" fill="#8ecae6" stroke="#2b2118" stroke-width="3.6" stroke-linejoin="round"/>
+<path d="M-48 -2 Q0 -16 48 -2 M-48 12 Q0 -2 48 12" stroke="#ffffff" stroke-width="3" fill="none" opacity="0.8"/>
+<rect x="-54" y="16" width="108" height="22" rx="11" fill="#f49ac1" stroke="#2b2118" stroke-width="3.6"/>
+<path d="M-54 27 Q-27 16 0 27 Q27 38 54 27" stroke="#ffffff" stroke-width="3" fill="none"/>
+<circle cx="-38" cy="27" r="4" fill="#ffd66b"/><circle cx="0" cy="27" r="4" fill="#ffd66b"/><circle cx="38" cy="27" r="4" fill="#ffd66b"/>
+<path d="M-46 44 h92 M-38 38 v14 M38 38 v14" stroke="#2b2118" stroke-width="5" stroke-linecap="round"/>
+<path d="M-56 58 Q0 70 56 58" stroke="#f6c453" stroke-width="6" fill="none" stroke-linecap="round"/>
+</symbol>
+<symbol id="rideTeacup" viewBox="-60 -78 120 156">
+<line x1="0" y1="-78" x2="0" y2="-20" stroke="#f6c453" stroke-width="5" stroke-linecap="round"/>
+<circle cx="0" cy="-24" r="7" fill="#ffd66b" stroke="#2b2118" stroke-width="3"/>
+<path d="M-42 -14 h84 Q40 38 0 42 Q-40 38 -42 -14Z" fill="#a7e8bd" stroke="#2b2118" stroke-width="3.6" stroke-linejoin="round"/>
+<ellipse cx="0" cy="-14" rx="42" ry="10" fill="#fff8ec" stroke="#2b2118" stroke-width="3.4"/>
+<path d="M42 -4 Q62 0 54 18 Q48 30 36 26" fill="none" stroke="#2b2118" stroke-width="7" stroke-linecap="round"/>
+<path d="M42 -4 Q62 0 54 18 Q48 30 36 26" fill="none" stroke="#a7e8bd" stroke-width="3.4" stroke-linecap="round"/>
+<path d="M-30 12 Q0 24 30 12" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round"/>
+<circle cx="-13" cy="2" r="3" fill="#2b2118"/><circle cx="13" cy="2" r="3" fill="#2b2118"/>
+<path d="M-6 10 Q0 15 6 10" stroke="#2b2118" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+<circle cx="-22" cy="9" r="5" fill="#f9a8c9"/><circle cx="22" cy="9" r="5" fill="#f9a8c9"/>
+<ellipse cx="0" cy="54" rx="46" ry="10" fill="#fff8ec" stroke="#2b2118" stroke-width="3.4"/>
+<ellipse cx="0" cy="54" rx="30" ry="6" fill="#f49ac1"/>
+</symbol>
+<symbol id="rideColumn" viewBox="-38 -119 76 238">
+<rect x="-30" y="-112" width="60" height="224" rx="20" fill="#fff3d9" stroke="#2b2118" stroke-width="3.4"/>
+<rect x="-30" y="-112" width="20" height="224" rx="10" fill="#f9c8d8"/>
+<rect x="10" y="-112" width="20" height="224" rx="10" fill="#bfe3f2"/>
+<path d="M0 -104 v208" stroke="#f6c453" stroke-width="4"/>
+<circle cx="0" cy="-52" r="17" fill="#ffffff" stroke="#2b2118" stroke-width="3"/>
+<path d="M0 -64 l3.8 8.4 9.2 1.1 -6.8 6.2 1.8 9 -8 -4.4 -8 4.4 1.8 -9 -6.8 -6.2 9.2 -1.1Z" fill="#ffd66b" stroke="#d97706" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="0" cy="6" r="13" fill="#ffffff" stroke="#2b2118" stroke-width="3"/>
+<path d="M0 -3 C-8 -11 -15 -2 0 9 C15 -2 8 -11 0 -3Z" fill="#f472b6"/>
+<circle cx="0" cy="58" r="13" fill="#ffffff" stroke="#2b2118" stroke-width="3"/>
+<path d="M-8 58 h16 M0 50 v16 M-6 52 l12 12 M6 52 L-6 64" stroke="#7cc4e8" stroke-width="2.6" stroke-linecap="round"/>
+</symbol>
+    </defs></svg>
+    <div class="scene-sky"></div>
+    <div class="scene-moon"></div>
+    <span class="scene-note" style="right:9%;top:7%">♪</span>
+    <span class="scene-note" style="left:6%;top:34%;font-size:16px;color:rgba(168,216,240,0.7)">♫</span>
+    <div class="stage3d">
+      <div class="rotor3d" id="rotor3d">
+        <div class="column-plane" style="--a:0deg"><svg aria-hidden="true"><use href="#rideColumn"/></svg></div>
+        <div class="column-plane" style="--a:90deg"><svg aria-hidden="true"><use href="#rideColumn"/></svg></div>
+      <div class="ride-unit" style="--a:0.0deg"><div class="ride-bob" style="animation-delay:0.0s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit" style="--a:32.7deg"><div class="ride-bob" style="animation-delay:-0.6s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit wide" style="--a:65.5deg"><div class="ride-bob" style="animation-delay:-1.2s"><svg aria-hidden="true"><use href="#rideCarriage"/></svg></div></div>
+      <div class="ride-unit" style="--a:98.2deg"><div class="ride-bob" style="animation-delay:-1.8s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit" style="--a:130.9deg"><div class="ride-bob" style="animation-delay:0.0s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit wide" style="--a:163.6deg"><div class="ride-bob" style="animation-delay:-0.6s"><svg aria-hidden="true"><use href="#rideBench"/></svg></div></div>
+      <div class="ride-unit" style="--a:196.4deg"><div class="ride-bob" style="animation-delay:-1.2s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit" style="--a:229.1deg"><div class="ride-bob" style="animation-delay:-1.8s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit wide" style="--a:261.8deg"><div class="ride-bob" style="animation-delay:0.0s"><svg aria-hidden="true"><use href="#rideCarriage"/></svg></div></div>
+      <div class="ride-unit" style="--a:294.5deg"><div class="ride-bob" style="animation-delay:-0.6s"><svg aria-hidden="true"><use href="#rideHorse"/></svg></div></div>
+      <div class="ride-unit" style="--a:327.3deg"><div class="ride-bob" style="animation-delay:-1.2s"><svg aria-hidden="true"><use href="#rideTeacup"/></svg></div></div>
+      </div>
+    </div>
+    <div class="platform3d"><svg viewBox="0 0 510 110" aria-hidden="true">
+      <ellipse cx="255" cy="86" rx="248" ry="22" fill="#eef4fb"/>
+      <ellipse cx="255" cy="52" rx="228" ry="30" fill="#f49ac1" stroke="#2b2118" stroke-width="3.6"/>
+      <ellipse cx="255" cy="40" rx="228" ry="30" fill="#fff3d9" stroke="#2b2118" stroke-width="3.6"/>
+      <path d="M60 52 q24 16 48 0 q24 16 48 0 q24 16 48 0 q24 16 48 0 q24 16 48 0 q24 16 48 0 q24 16 48 0 q24 16 48 0" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#ffd66b" stroke="#2b2118" stroke-width="2.6"><path d="M255 58 l-26 -12 q-4 14 4 22 q10 6 22 -2Z"/><path d="M255 58 l26 -12 q4 14 -4 22 q-10 6 -22 -2Z"/><circle cx="255" cy="60" r="7"/></g>
+    </svg></div>
+    <div class="canopy3d"><svg viewBox="0 0 490 210" aria-hidden="true">
+      <path d="M245 18 L34 132 Q245 84 456 132Z" fill="#f472b6" stroke="#2b2118" stroke-width="3.8" stroke-linejoin="round"/>
+      <path d="M245 18 L120 112 Q180 98 245 96Z M245 18 L370 112 Q310 98 245 96Z" fill="#fbcfe8"/>
+      <path d="M245 18 L34 132 Q64 152 92 134 Q120 154 148 136 Q176 156 204 138 Q245 158 286 138 Q314 156 342 136 Q370 154 398 134 Q426 152 456 132 Q245 84 34 132Z" fill="#fff3d9" stroke="#2b2118" stroke-width="3.8" stroke-linejoin="round"/>
+      <circle class="carousel-light" cx="52" cy="150" r="6" fill="#ffd66b" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.00s"/><circle class="carousel-light" cx="104" cy="164" r="6" fill="#f49ac1" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.14s"/><circle class="carousel-light" cx="160" cy="172" r="6" fill="#8ecae6" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.28s"/><circle class="carousel-light" cx="218" cy="176" r="6" fill="#b5e48c" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.42s"/><circle class="carousel-light" cx="276" cy="176" r="6" fill="#ffd66b" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.56s"/><circle class="carousel-light" cx="334" cy="172" r="6" fill="#f49ac1" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.70s"/><circle class="carousel-light" cx="388" cy="164" r="6" fill="#8ecae6" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.84s"/><circle class="carousel-light" cx="436" cy="150" r="6" fill="#ffd66b" stroke="#2b2118" stroke-width="2.4" style="animation-delay:0.98s"/>
+      <g stroke="#2b2118" stroke-width="3.4" stroke-linejoin="round">
+        <path d="M245 34 L196 8 Q178 30 196 50 Q220 58 245 44Z" fill="#f9a8c9"/>
+        <path d="M245 34 L294 8 Q312 30 294 50 Q270 58 245 44Z" fill="#f9a8c9"/>
+        <circle cx="245" cy="40" r="11" fill="#f472b6"/>
       </g>
-      <g clip-path="url(#canopyClip)"><path d="M320 54 L76 168 Q96 184 117 164 Z" fill="#e85d75"/><path d="M320 54 L117 164 Q137 180 157 160 Z" fill="#fff3d9"/><path d="M320 54 L157 160 Q178 176 198 157 Z" fill="#e85d75"/><path d="M320 54 L198 157 Q218 173 239 154 Z" fill="#fff3d9"/><path d="M320 54 L239 154 Q259 170 280 153 Z" fill="#e85d75"/><path d="M320 54 L280 153 Q300 169 320 152 Z" fill="#fff3d9"/><path d="M320 54 L320 152 Q341 169 361 153 Z" fill="#e85d75"/><path d="M320 54 L361 153 Q381 170 402 154 Z" fill="#fff3d9"/><path d="M320 54 L402 154 Q422 173 442 157 Z" fill="#e85d75"/><path d="M320 54 L442 157 Q463 176 483 160 Z" fill="#fff3d9"/><path d="M320 54 L483 160 Q503 180 524 164 Z" fill="#e85d75"/><path d="M320 54 L524 164 Q544 184 564 168 Z" fill="#fff3d9"/></g>
-      <path d="M64 174 Q320 96 576 174 L548 204 Q320 142 92 204 Z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
-      <circle cx="92" cy="184" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="125" cy="188" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="157" cy="191" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="190" cy="194" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="222" cy="197" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="255" cy="198" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="288" cy="200" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="320" cy="200" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="353" cy="200" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="385" cy="198" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="418" cy="197" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="451" cy="194" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="483" cy="191" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="516" cy="188" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="548" cy="184" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/>
-      <circle class="carousel-light" cx="92" cy="176" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.00s"/><circle class="carousel-light" cx="92" cy="176" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.00s"/><circle class="carousel-light" cx="125" cy="180" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.11s"/><circle class="carousel-light" cx="125" cy="180" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.11s"/><circle class="carousel-light" cx="157" cy="184" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:0.22s"/><circle class="carousel-light" cx="157" cy="184" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:0.22s"/><circle class="carousel-light" cx="190" cy="187" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:0.33s"/><circle class="carousel-light" cx="190" cy="187" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:0.33s"/><circle class="carousel-light" cx="222" cy="190" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.44s"/><circle class="carousel-light" cx="222" cy="190" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.44s"/><circle class="carousel-light" cx="255" cy="192" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.55s"/><circle class="carousel-light" cx="255" cy="192" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.55s"/><circle class="carousel-light" cx="288" cy="194" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:0.66s"/><circle class="carousel-light" cx="288" cy="194" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:0.66s"/><circle class="carousel-light" cx="320" cy="194" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:0.77s"/><circle class="carousel-light" cx="320" cy="194" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:0.77s"/><circle class="carousel-light" cx="353" cy="194" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.88s"/><circle class="carousel-light" cx="353" cy="194" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.88s"/><circle class="carousel-light" cx="385" cy="192" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.99s"/><circle class="carousel-light" cx="385" cy="192" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.99s"/><circle class="carousel-light" cx="418" cy="190" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:1.10s"/><circle class="carousel-light" cx="418" cy="190" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:1.10s"/><circle class="carousel-light" cx="451" cy="187" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:1.21s"/><circle class="carousel-light" cx="451" cy="187" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:1.21s"/><circle class="carousel-light" cx="483" cy="184" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:1.32s"/><circle class="carousel-light" cx="483" cy="184" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:1.32s"/><circle class="carousel-light" cx="516" cy="180" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:1.43s"/><circle class="carousel-light" cx="516" cy="180" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:1.43s"/><circle class="carousel-light" cx="548" cy="176" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:1.54s"/><circle class="carousel-light" cx="548" cy="176" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:1.54s"/>
-      <line x1="320" y1="54" x2="320" y2="24" stroke="#f6c453" stroke-width="7" stroke-linecap="round"/>
-      <path d="M320 2 l7.5 16.5 18 2.2 -13.3 12.3 3.6 17.7 -15.8 -8.8 -15.8 8.8 3.6 -17.7 -13.3 -12.3 18 -2.2Z" fill="#ffd66b" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/>
-    </svg>
-    <div id="carouselHeroWrap"><img id="carouselHero" src="/assets/carousel.webp" alt="零点旋转木马" width="720" height="1080" loading="eager" fetchpriority="high" decoding="async" draggable="false" onerror="document.getElementById('carouselScene').classList.add('hero-failed')" /></div>
+      <path d="M245 -2 l5 11 12 1.4 -8.8 8.2 2.4 11.8 -10.6 -5.8 -10.6 5.8 2.4 -11.8 -8.8 -8.2 12 -1.4Z" fill="#ffd66b" stroke="#2b2118" stroke-width="2.6" stroke-linejoin="round" transform="translate(0 2)"/>
+    </svg></div>
+    <div id="wishSign">已收到<br/><b id="wishSignCount">0</b> 份祝福</div>
     <div id="ornamentLayer"></div>
   </div>
   <div id="skeleton"><div>正在打开旋转木马…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
@@ -2659,6 +2799,7 @@ const HTML = `<!DOCTYPE html>
       <input id="homeNameInput" type="text" maxlength="12" placeholder="你的名字" />
       <button id="homeCreateBtn" class="primary">建我的旋转木马</button>
       <button id="squareEntry">去广场看看</button>
+      <button id="blessBtnHome" class="sub-action">给朋友送祝福</button>
     </div>
   </header>
   <div id="bottomPanel">
@@ -2734,12 +2875,39 @@ const HTML = `<!DOCTYPE html>
         <button id="visitBtn" class="primary">串门</button>
       </div>
     </div>
+    <div class="steps3"><span><span class="step-num">1</span>写下心愿</span><span class="step-arrow">›</span><span><span class="step-num">2</span>好友送祝福</span><span class="step-arrow">›</span><span><span class="step-num">3</span>零点拆开</span></div>
     <div class="dual-btns" id="dualBtns">
       <button id="giveBtn" class="primary main-action">给 TA 挂个祝福</button>
       <button id="inviteBtn" class="sub-action">邀请朋友</button>
       <button id="whoBtn" class="sub-action" style="display:none;">看谁来过</button>
       <button id="posterSmall">复制邀请链接</button>
+      <button id="blessBtn" class="sub-action" style="order:4;">给朋友送祝福</button>
     </div>
+  </div>
+
+
+  <div id="blessBackdrop"></div>
+  <div id="blessPanel" role="dialog" aria-label="给朋友送祝福">
+    <div class="bless-grab"></div>
+    <div class="bless-head"><h3>给朋友送祝福</h3><button type="button" id="blessClose" aria-label="关闭">✕</button></div>
+    <div class="remind-row">
+      <div><div class="remind-text">收到新祝福时提醒我</div>
+      <div class="remind-sub">打开页面时检查，有新祝福就提醒你</div></div>
+      <label class="switch"><input type="checkbox" id="remindToggle" /><span class="track"></span></label>
+    </div>
+    <div class="bless-cards">
+      <button type="button" class="bless-card" id="blessFriendBtn"><span class="bc-icon">💌</span><span class="bc-title">写给好友</span><span class="bc-sub">写好发微信，一对一送</span></button>
+      <button type="button" class="bless-card" id="blessGroupBtn"><span class="bc-icon">👨‍👩‍👧‍👦</span><span class="bc-title">发到微信群</span><span class="bc-sub">群友一起挂祝福</span></button>
+      <button type="button" class="bless-card" id="blessCoBtn"><span class="bc-icon">🎠</span><span class="bc-title">共建旋转木马</span><span class="bc-sub">宿舍闺蜜一起建</span></button>
+    </div>
+    <div class="bless-visit">
+      <input id="blessDoorInput" type="text" maxlength="12" placeholder="有木马号？输入去朋友的旋转木马" autocomplete="off" />
+      <button type="button" id="blessPasteBtn">粘贴</button>
+      <button type="button" id="blessGoBtn" class="primary">去看看</button>
+    </div>
+    <div class="bless-recent-title">最近逛过</div>
+    <div id="recentList"></div>
+    <button type="button" id="copyDoorCodeBtn">复制当前木马号</button>
   </div>
 
   <div id="nestRoom">
@@ -2763,6 +2931,8 @@ const HTML = `<!DOCTYPE html>
 
   <button id="soundToggleBtn">🔊 声音</button>
   <button id="moreBtn">更多</button>
+  <button id="gloryBtn">🏆 荣耀墙</button>
+  <button id="selfBtn">+ 写给自己</button>
   <div class="topbar">
     <div class="group-pill">
       <div class="mode-switch">
@@ -2962,6 +3132,8 @@ const HTML = `<!DOCTYPE html>
         hasPhoto: !!m.hasPhoto, photo: m.photo || ''
       }));
       hideNetError();
+      checkNewBlessings();
+      recordRecentVisit();
     } catch (e) { showNetError('网络不太好，旋转木马没打开。点下面再试一次。'); }
     hideSkeleton();
     return wishesCache;
@@ -2994,11 +3166,11 @@ const HTML = `<!DOCTYPE html>
     if (count >= 3) return '🏙️ 灯亮了，再来 ' + (7 - count) + ' 个朋友就飘雪';
     return '再来 ' + (3 - count) + ' 个朋友，灯就亮了';
   }
-  // 12 槽位绕主图木马排布（相对图片的百分比坐标）
+  // 12 槽位绕场景边缘排布（百分比坐标），不遮挡旋转木马主体
   const CAROUSEL_ORNAMENT_SLOTS = [
-    { x: 14, y: 16 }, { x: 38, y: 11 }, { x: 62, y: 11 }, { x: 86, y: 16 },
-    { x: 10, y: 38 }, { x: 32, y: 44 }, { x: 68, y: 44 }, { x: 90, y: 38 },
-    { x: 16, y: 64 }, { x: 40, y: 70 }, { x: 60, y: 70 }, { x: 84, y: 64 }
+    { x: 8, y: 12 }, { x: 30, y: 5 }, { x: 70, y: 5 }, { x: 92, y: 12 },
+    { x: 5, y: 42 }, { x: 95, y: 42 }, { x: 7, y: 72 }, { x: 93, y: 72 },
+    { x: 18, y: 94 }, { x: 40, y: 97 }, { x: 60, y: 97 }, { x: 82, y: 94 }
   ];
   function hashPos(id, idx) {
     return CAROUSEL_ORNAMENT_SLOTS[idx % CAROUSEL_ORNAMENT_SLOTS.length];
@@ -3101,11 +3273,11 @@ const HTML = `<!DOCTYPE html>
       document.getElementById('dualBtns').style.display = 'flex';
       if (owner) {
         // 房主：主按钮邀请朋友，次按钮看谁来过
-        inviteBtn.textContent = '邀请朋友';
+        inviteBtn.textContent = '邀请朋友送祝福';
         inviteBtn.className = 'primary main-action';
         inviteBtn.style.order = '1';
         whoBtn.style.display = ''; whoBtn.style.order = '2';
-        giveBtn.textContent = '我也挂个祝福';
+        giveBtn.textContent = '写下新年心愿';
         giveBtn.className = 'sub-action'; giveBtn.style.order = '3';
       } else {
         // 访客：主按钮留一句话
@@ -3121,12 +3293,13 @@ const HTML = `<!DOCTYPE html>
       cnt.textContent = '广场只留最新 10 句，全部锁住，零点一起打开';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
-      giveBtn.textContent = '留一句话';
+      giveBtn.textContent = '写下新年心愿';
       giveBtn.className = 'primary main-action'; giveBtn.style.order = '1';
       inviteBtn.textContent = '建我的旋转木马';
       inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
       whoBtn.style.display = 'none';
     }
+    document.getElementById('wishSignCount').textContent = viewMode === 'room' ? roomCount : 0;
     renderNest(owner);
     if (viewMode !== 'room') closeNestRoom();
     else if (document.getElementById('nestRoom').classList.contains('open')) renderNestRoom();
@@ -3743,7 +3916,7 @@ const HTML = `<!DOCTYPE html>
     } catch (e) {}
   }
 
-  // v3.9 旋转木马互动：点场景转一圈 + 音乐盒；留言庆祝转圈+彩灯闪
+  // v4.2 旋转木马互动：转台 CSS 3D 缓慢匀速旋转不变速，点场景放音乐盒+彩灯闪；留言庆祝彩灯闪+音效
   let carouselSpinTimer = null;
   function spinCarousel(celebrate) {
     const scene = document.getElementById('carouselScene');
@@ -3954,7 +4127,7 @@ const HTML = `<!DOCTYPE html>
     const sh = shape || SHAPES[Math.floor(Math.random() * SHAPES.length)];
     rockets.push(new Rocket(nx * W, ny * H, power, cIdx, sh, wish));
   }
-  // 点旋转木马场景：加速转一圈 + 音乐盒音效 + 震动
+  // 点旋转木马场景：音乐盒音效 + 震动（旋转保持匀速，不加速）
   let lastTapCarousel = 0;
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
@@ -3966,7 +4139,7 @@ const HTML = `<!DOCTYPE html>
     spinCarousel(false);
   });
   function celebrateCarousel(colorIdx) {
-    // 留言挂上：木马转圈 + 彩灯闪 + 音乐盒
+    // 留言挂上：彩灯闪 + 音乐盒（旋转保持匀速）
     spinCarousel(true);
   }
 
@@ -4549,7 +4722,7 @@ const HTML = `<!DOCTYPE html>
   };
   document.getElementById('inviteBtn').onclick = async () => {
     if (viewMode === 'room' && isCurrentUserOwner()) {
-      openInvite(); // 默认海报邀请，保存到相册
+      openBlessPanel(); // 邀请朋友送祝福面板（好友/微信群/共建，海报在群卡里）
     } else if (viewMode === 'room') {
       const name = document.getElementById('authorInput').value.trim();
       try { await createMySky(name); } catch (err) { showToast(err.message); }
@@ -4581,10 +4754,9 @@ const HTML = `<!DOCTYPE html>
   syncSoundBtns();
 
   // 串门：输朋友房门号直达对方旋转木马+小窝
-  async function visitByDoor() {
-    const input = document.getElementById('doorInput');
-    const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) { showToast('房门号是 6 位，再核对一下'); return; }
+  async function visitByCode(rawCode) {
+    const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { showToast('木马号是 6 位，再核对一下'); return false; }
     try {
       const d = await api('/api/door/' + encodeURIComponent(code));
       currentRoom = d.id; viewMode = 'room';
@@ -4593,15 +4765,156 @@ const HTML = `<!DOCTYPE html>
       if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
       document.body.classList.remove('composer-open', 'who-open');
       safeReplaceState('?room=' + encodeURIComponent(d.id));
-      input.value = '';
       await enterScope(true);
       showToast('到 ' + (d.owner || 'TA') + ' 的旋转木马了，挂个祝福吧');
-    } catch (err) { showToast(err.message); }
+      return true;
+    } catch (err) { showToast(err.message); return false; }
+  }
+  async function visitByDoor() {
+    const input = document.getElementById('doorInput');
+    if (await visitByCode(input.value)) input.value = '';
   }
   document.getElementById('visitBtn').onclick = visitByDoor;
   document.getElementById('doorInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); visitByDoor(); }
   });
+
+  // ===== v4.2 给朋友送祝福面板 =====
+  function recentVisits() {
+    try { const v = JSON.parse(lsGet('ny_recent_visits') || '[]'); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  }
+  function recordRecentVisit() {
+    if (viewMode !== 'room' || !roomDoorCode || isCurrentUserOwner()) return;
+    const list = recentVisits().filter(r => r && r.code !== roomDoorCode);
+    list.unshift({ code: roomDoorCode, owner: roomOwnerName || 'TA' });
+    lsSet('ny_recent_visits', JSON.stringify(list.slice(0, 8)));
+  }
+  function checkNewBlessings() {
+    if (viewMode !== 'room' || !currentRoom || !isCurrentUserOwner()) return;
+    const key = 'ny_seen_count_' + currentRoom;
+    const seen = parseInt(lsGet(key) || '', 10);
+    if (!isNaN(seen) && roomCount > seen && lsGet('ny_remind_blessing') === 'on') {
+      showToast('🎠 有 ' + (roomCount - seen) + ' 个新祝福挂上来了，零点一起拆开');
+      buzz([25, 40, 25]);
+    }
+    lsSet(key, String(roomCount));
+  }
+  function renderRecentList() {
+    const box = document.getElementById('recentList');
+    const list = recentVisits();
+    if (!list.length) {
+      box.innerHTML = '<div class="recent-empty">还没逛过朋友的旋转木马，输个木马号去看看。</div>';
+      return;
+    }
+    box.innerHTML = '';
+    list.forEach(r => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'recent-item';
+      const left = document.createElement('span');
+      left.textContent = '🎠 ' + (r.owner || 'TA') + ' 的旋转木马';
+      const right = document.createElement('span');
+      right.className = 'recent-code'; right.textContent = r.code;
+      b.appendChild(left); b.appendChild(right);
+      b.onclick = async () => { closeBlessPanel(); await visitByCode(r.code); };
+      box.appendChild(b);
+    });
+  }
+  function openBlessPanel() {
+    document.getElementById('remindToggle').checked = lsGet('ny_remind_blessing') === 'on';
+    document.getElementById('copyDoorCodeBtn').textContent =
+      roomDoorCode ? '复制当前木马号 · ' + roomDoorCode : '先建一座旋转木马，就有木马号了';
+    renderRecentList();
+    document.getElementById('blessBackdrop').classList.add('open');
+    document.getElementById('blessPanel').classList.add('open');
+  }
+  function closeBlessPanel() {
+    document.getElementById('blessBackdrop').classList.remove('open');
+    document.getElementById('blessPanel').classList.remove('open');
+  }
+  function needMyCarousel() {
+    if (currentRoom && viewMode === 'room') return true;
+    showToast('先建一座自己的旋转木马，再送祝福给朋友');
+    return false;
+  }
+  document.getElementById('blessBtn').onclick = openBlessPanel;
+  document.getElementById('blessBtnHome').onclick = openBlessPanel;
+  document.getElementById('blessClose').onclick = closeBlessPanel;
+  document.getElementById('blessBackdrop').onclick = closeBlessPanel;
+  document.getElementById('remindToggle').onchange = (e) => {
+    lsSet('ny_remind_blessing', e.target.checked ? 'on' : 'off');
+    showToast(e.target.checked ? '开了：打开页面时有新祝福就提醒你' : '提醒关了');
+  };
+  document.getElementById('blessFriendBtn').onclick = () => {
+    if (!needMyCarousel()) return;
+    copyText(inviteText(), '写好了，粘贴发给好友吧');
+  };
+  document.getElementById('blessGroupBtn').onclick = async () => {
+    if (!needMyCarousel()) return;
+    const t = '🎠 跨年一起挂祝福！来我的旋转木马留一句话，零点前谁都看不到写了什么，1月1日零点一起拆开。' +
+      (roomDoorCode ? '木马号 ' + roomDoorCode + '，输号也能串门。' : '') +
+      '微信里点继续访问就能打开：' + roomLink();
+    await copyText(t, '群文案复制好了，再发张海报更热闹');
+    closeBlessPanel();
+    openInvite();
+  };
+  document.getElementById('blessCoBtn').onclick = () => {
+    if (!needMyCarousel()) return;
+    const t = '🎠 我们一起共建一座跨年旋转木马吧！每个人来挂一句祝福，零点前互相看不到，1月1日零点一起拆开。' +
+      (roomDoorCode ? '木马号 ' + roomDoorCode + '，输号就能进来。' : '') +
+      '微信里点继续访问就能打开：' + roomLink();
+    copyText(t, '共建邀请复制好了，发给宿舍闺蜜吧');
+  };
+  document.getElementById('blessPasteBtn').onclick = async () => {
+    const input = document.getElementById('blessDoorInput');
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-clipboard');
+      const t = await navigator.clipboard.readText();
+      const m = String(t || '').toUpperCase().match(/[A-Z0-9]{6}/);
+      if (m) { input.value = m[0]; showToast('粘贴好了，点去看看'); }
+      else showToast('剪贴板里没找到 6 位木马号');
+    } catch (e) { showToast('读不到剪贴板，长按输入框手动粘贴'); input.focus(); }
+  };
+  document.getElementById('blessGoBtn').onclick = async () => {
+    const input = document.getElementById('blessDoorInput');
+    if (await visitByCode(input.value)) { input.value = ''; closeBlessPanel(); }
+  };
+  document.getElementById('blessDoorInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('blessGoBtn').click(); }
+  });
+  document.getElementById('copyDoorCodeBtn').onclick = () => {
+    if (!roomDoorCode) { showToast('先建一座旋转木马，就有木马号了'); return; }
+    copyText(roomDoorCode, '木马号复制好了，发给朋友吧');
+  };
+
+  // 荣耀墙：已来朋友署名榜
+  document.getElementById('gloryBtn').onclick = () => {
+    const names = wishesCache.slice(0, 20);
+    const list = names.length
+      ? names.map((w, i) => '<div class="glory-item"><span class="glory-rank">' + (i + 1) + '</span><span>' +
+          escapeHtml(w.author || '匿名好友') + (w.hasPhoto ? ' 📷' : '') + '</span></div>').join('')
+      : '<p>还没有朋友来过，邀请第一个朋友来挂祝福吧。</p>';
+    modalBox.innerHTML = '<h3>🏆 荣耀墙</h3>' +
+      '<p>已经有 ' + roomCount + ' 个朋友来过。' + escapeHtml(milestoneText(roomCount)) + '</p>' + list +
+      '<div class="modal-actions"><button class="primary" id="gloryInviteBtn">邀请朋友送祝福</button>' +
+      '<button class="plain" id="gloryCloseBtn">关闭</button></div>';
+    modalBg.classList.add('open');
+    modalBox.querySelector('#gloryCloseBtn').onclick = closeModal;
+    modalBox.querySelector('#gloryInviteBtn').onclick = () => { closeModal(); openBlessPanel(); };
+  };
+  // 写给自己：给自己留言封存，零点拆开
+  document.getElementById('selfBtn').onclick = () => {
+    if (!(viewMode === 'room' && isCurrentUserOwner())) {
+      showToast('先建一座自己的旋转木马，再写给自己');
+      return;
+    }
+    document.getElementById('composerTitle').textContent = '写给自己，零点拆开';
+    const author = document.getElementById('authorInput');
+    if (!author.value.trim()) author.value = roomOwnerName || '';
+    document.body.classList.add('composer-open');
+    setTimeout(() => document.getElementById('msgInput').focus(), 60);
+  };
+
 
   // 小窝布置：房主一键换灯光风格
   document.querySelectorAll('#nestStyles button').forEach(btn => {
@@ -4978,8 +5291,8 @@ const HTML = `<!DOCTYPE html>
     cdEl.textContent = d > 0 ? \`\${d}天 \${h}:\${m}:\${s}\` : \`\${h}:\${m}:\${s}\`;
     const hero = document.getElementById('heroCountdown');
     if (hero) {
-      hero.textContent = diff <= 0 ? '🎠 零点到了，祝福都打开了'
-        : '🔒 1月1日零点一起拆开 · 还有 ' + d + ' 天 ' + h + ':' + m + ':' + s;
+      hero.innerHTML = diff <= 0 ? '🎠 零点到了，祝福都打开了'
+        : '距 2027 跨年 <b>' + d + '</b> 天 <b>' + h + '</b> 时 <b>' + m + '</b> 分 <b>' + s + '</b> 秒';
     }
   }
   tickCountdown();
