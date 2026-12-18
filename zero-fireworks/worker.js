@@ -1,10 +1,11 @@
 // 零点旋转木马 v4.2 · CSS 3D 真旋转（preserve-3d 转台匀速 rotateY，马车/长椅/茶杯座齐全，鬃毛统一浅蓝，画面做减法）
 // v4.1：主图 /assets/carousel.webp 内嵌保留作海报场景与分享图
 // v3.9：旋转木马主题：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// v4.4：去掉串门功能（输木马号/粘贴/最近逛过/复制木马号/木马号牌前端全移除，服务端 door 查询保留兼容）；邀请走链接+海报。
 // v4.3：去掉小窝功能（外观/房间/家具前端全移除，服务端 nest 接口保留兼容）；首屏直达全屏旋转木马场景，点按钮再输名字建。
 // v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
 // v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
-// 「我的旋转木马」为默认入口、6 位木马号串门（老房间自动补门牌）。
+// 「我的旋转木马」为默认入口。
 // 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
 // 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
@@ -2204,17 +2205,11 @@ const HTML = `<!DOCTYPE html>
     .wish-photo { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 14px; margin: 10px 0; }
     .room-item img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
 
-    /* ===== 木马号 / 声音开关 / 海报邀请 ===== */
+    /* ===== 声音开关 / 海报邀请 ===== */
     #soundToggleBtn { position: fixed; top: 12px; right: 76px; z-index: 13; padding: 6px 12px;
       border-radius: 999px; background: rgba(13,20,44,0.55); border: 1px solid var(--border);
       color: var(--muted); font-size: 12px; }
     body.view-square #bottomPanel { display: flex; }
-    body.view-square #doorCard, body.view-home #doorCard { display: none; }
-    #doorCard { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; }
-    #visitRow { display: flex; gap: 6px; width: 100%; }
-    #doorInput { flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;
-      text-transform: uppercase; padding: 10px; border-radius: 12px; min-width: 0; }
-    #visitBtn { padding: 10px 18px; font-size: 15px; font-weight: 700; border-radius: 12px; }
     #savePosterBtn { width: 100%; padding: 18px; font-size: 20px; font-weight: 800; border-radius: 16px; }
     .poster-hint { text-align: center; font-size: 14px; color: #fde68a; margin: 4px 0 10px; }
 
@@ -2269,11 +2264,11 @@ const HTML = `<!DOCTYPE html>
     }
     .composer { padding: 20px 18px 16px; }
     #composerTitle { font-family: "Songti SC", "STSong", serif; font-size: 22px; color: var(--ink); }
-    textarea#msgInput, input#authorInput, #homeCreate input, #doorInput {
+    textarea#msgInput, input#authorInput, #homeCreate input {
       background: #fffdf6; color: var(--ink); border: 2px solid #ecd9ac;
       box-shadow: inset 0 2px 6px rgba(138, 109, 59, 0.12);
     }
-    textarea#msgInput:focus, input#authorInput:focus, #homeCreate input:focus, #doorInput:focus {
+    textarea#msgInput:focus, input#authorInput:focus, #homeCreate input:focus {
       border-color: var(--gold-2); box-shadow: 0 0 0 4px rgba(245, 166, 35, 0.22);
     }
     .char-count { color: #b49b6b; font-weight: 700; }
@@ -2284,7 +2279,7 @@ const HTML = `<!DOCTYPE html>
     /* 按钮：金色渐变主按钮 + 奶白描边次按钮 + 按压回弹 + 呼吸光晕 */
     button { transition: transform 0.16s cubic-bezier(0.34, 1.8, 0.5, 1), box-shadow 0.2s ease, background 0.2s ease; }
     button:active { transform: scale(0.94); }
-    button.primary, #homeCreateBtn, #submitBtn, #savePosterBtn, #visitBtn {
+    button.primary, #homeCreateBtn, #submitBtn, #savePosterBtn {
       background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
       color: #5b3a08; border: 2px solid #ffe3a1; font-weight: 800;
       box-shadow: 0 10px 26px rgba(245, 166, 35, 0.42), inset 0 1px 0 rgba(255,255,255,0.75);
@@ -2478,19 +2473,6 @@ const HTML = `<!DOCTYPE html>
     .bless-card .bc-icon { font-size: 30px; display: block; margin-bottom: 7px; }
     .bless-card .bc-title { font-size: 15px; font-weight: 800; display: block; }
     .bless-card .bc-sub { font-size: 12px; color: var(--ink-soft); display: block; margin-top: 4px; line-height: 1.45; }
-    .bless-visit { display: flex; gap: 8px; margin: 6px 0 4px; }
-    #blessDoorInput { flex: 1; min-width: 0; text-align: center; font-size: 15px; letter-spacing: 2px;
-      padding: 12px 8px; border-radius: 14px; border: 2px solid #ecd9ac; background: #ffffff; color: var(--ink); }
-    #blessPasteBtn, #blessGoBtn { padding: 12px 16px; font-size: 15px; font-weight: 700; border-radius: 14px; }
-    #blessPasteBtn { background: #fffdf6; border: 2px solid #ecd9ac; color: var(--ink-soft); }
-    .bless-recent-title { font-size: 15px; font-weight: 800; margin: 16px 0 8px; }
-    .recent-item { display: flex; align-items: center; justify-content: space-between; width: 100%;
-      background: #fffdf6; border: 1.5px solid #ecd9ac; border-radius: 16px; padding: 12px 14px;
-      margin-bottom: 8px; color: var(--ink); font-size: 15px; text-align: left; }
-    .recent-item .recent-code { color: #b45309; font-weight: 800; letter-spacing: 2px; }
-    .recent-empty { color: var(--ink-soft); font-size: 14px; padding: 6px 2px 2px; }
-    #copyDoorCodeBtn { width: 100%; margin-top: 14px; padding: 15px; font-size: 16px; font-weight: 800;
-      border-radius: 16px; background: #fff3d9; border: 2px dashed #e7c98a; color: #b45309; }
 
     /* ===== v4.2 参考图元素：倒计时胶囊/木牌/三步/双大按钮/荣耀墙 ===== */
     #heroCountdown { display: inline-block; margin-top: 10px; padding: 7px 18px; border-radius: 999px;
@@ -2505,7 +2487,6 @@ const HTML = `<!DOCTYPE html>
     #wishSign b { color: #ffd66b; font-size: 18px; }
     #wishSign::before { content: ''; position: absolute; left: 50%; top: -14px; width: 6px; height: 14px;
       background: #6d4423; transform: translateX(-50%); border-radius: 3px; }
-    #doorPlate { background: #fffdf6; color: #b45309; border: 2px solid #e7c98a; box-shadow: inset 0 2px 5px rgba(138,109,59,0.15); }
     .steps3 { display: flex; align-items: center; justify-content: center; gap: 7px;
       color: var(--ink-soft); font-size: 13px; font-weight: 700; padding: 2px 0 4px; }
     .steps3 .step-num { display: inline-grid; place-items: center; width: 19px; height: 19px;
@@ -2704,7 +2685,7 @@ const HTML = `<!DOCTYPE html>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
   <div id="bigFwBadge">🎠 12 个朋友集齐了，零点旋转木马转起来</div>
-  <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的木马号</div>
+  <div id="emptySky">还没有人来<br/>发海报邀请朋友，或把邀请链接发给他们</div>
   <header id="profileHero">
     <div id="ownerCapsule"><span id="ownerAvatar">零</span><span id="ownerCapsuleText">零点旋转木马</span></div>
     <h1 id="heroTitle">零点旋转木马</h1>
@@ -2721,13 +2702,6 @@ const HTML = `<!DOCTYPE html>
     </div>
   </header>
   <div id="bottomPanel">
-    <div id="doorCard">
-      <span id="doorPlate">木马号 ------</span>
-      <div id="visitRow">
-        <input id="doorInput" type="text" maxlength="6" placeholder="输入朋友木马号" autocomplete="off" />
-        <button id="visitBtn" class="primary">串门</button>
-      </div>
-    </div>
     <div class="steps3"><span><span class="step-num">1</span>写下心愿</span><span class="step-arrow">›</span><span><span class="step-num">2</span>好友送祝福</span><span class="step-arrow">›</span><span><span class="step-num">3</span>零点拆开</span></div>
     <div class="dual-btns" id="dualBtns">
       <button id="giveBtn" class="primary main-action">给 TA 挂个祝福</button>
@@ -2753,14 +2727,6 @@ const HTML = `<!DOCTYPE html>
       <button type="button" class="bless-card" id="blessGroupBtn"><span class="bc-icon">👨‍👩‍👧‍👦</span><span class="bc-title">发到微信群</span><span class="bc-sub">群友一起挂祝福</span></button>
       <button type="button" class="bless-card" id="blessCoBtn"><span class="bc-icon">🎠</span><span class="bc-title">共建旋转木马</span><span class="bc-sub">宿舍闺蜜一起建</span></button>
     </div>
-    <div class="bless-visit">
-      <input id="blessDoorInput" type="text" maxlength="12" placeholder="有木马号？输入去朋友的旋转木马" autocomplete="off" />
-      <button type="button" id="blessPasteBtn">粘贴</button>
-      <button type="button" id="blessGoBtn" class="primary">去看看</button>
-    </div>
-    <div class="bless-recent-title">最近逛过</div>
-    <div id="recentList"></div>
-    <button type="button" id="copyDoorCodeBtn">复制当前木马号</button>
   </div>
 
   <div id="stage-layer"></div>
@@ -2901,7 +2867,6 @@ const HTML = `<!DOCTYPE html>
   let wishesCache = [];
   let roomOwnerName = '';
   let roomCount = 0;
-  let roomDoorCode = '';
   let viewMode = currentRoom ? 'room' : 'home'; // home=建我的旋转木马 room=旋转木马主页 square=广场（次要入口）
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
@@ -2953,7 +2918,6 @@ const HTML = `<!DOCTYPE html>
     try {
       const d = await api('/api/rooms/' + encodeURIComponent(scopeId()));
       roomOwnerName = d.owner || '';
-      roomDoorCode = d.doorCode || '';
       roomCount = (d.count != null ? d.count : (d.messages || []).length);
       serverUnlocked = !!d.unlocked;
       wishesCache = (d.messages || []).map(m => ({
@@ -2965,7 +2929,6 @@ const HTML = `<!DOCTYPE html>
       }));
       hideNetError();
       checkNewBlessings();
-      recordRecentVisit();
     } catch (e) { showNetError('网络不太好，旋转木马没打开。点下面再试一次。'); }
     hideSkeleton();
     return wishesCache;
@@ -3139,16 +3102,10 @@ const HTML = `<!DOCTYPE html>
     }
     document.getElementById('posterSmall').style.display = viewMode === 'home' ? 'none' : '';
     document.getElementById('wishSignCount').textContent = viewMode === 'room' ? roomCount : 0;
-    renderDoorPlate();
     document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
     document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
     document.body.classList.toggle('ms-bigfw', viewMode === 'room' && roomCount >= 12);
     renderOrnaments();
-  }
-  function renderDoorPlate() {
-    const plate = document.getElementById('doorPlate');
-    if (!plate) return;
-    plate.textContent = roomDoorCode ? '木马号 ' + roomDoorCode : '建好旋转木马就有木马号';
   }
   (function makeSnow() {
     const layer = document.getElementById('snowLayer');
@@ -3170,7 +3127,6 @@ const HTML = `<!DOCTYPE html>
   function roomLink() { return SHARE_ORIGIN + '/?room=' + encodeURIComponent(currentRoom); }
   function inviteText() {
     return '来我的旋转木马挂个祝福吧，零点前我只能看到你来过，写了什么零点才能看到。' +
-      (roomDoorCode ? '我的木马号是 ' + roomDoorCode + '，也可以输木马号来串门。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
   }
   async function copyText(t, okMsg) {
@@ -3562,7 +3518,7 @@ const HTML = `<!DOCTYPE html>
           posterNameTag(g, pt[0], pt[1] + 66, '等你来');
         }
       });
-      // 底部奶白圆角卡：左二维码，右大字+小字+木马号
+      // 底部奶白圆角卡：左二维码，右大字+小字
       const cardY = 1596, cardH = 288;
       g.fillStyle = '#fdf8ec';
       roundRectPath(g, 36, cardY, w - 72, cardH, 48); g.fill();
@@ -3584,7 +3540,7 @@ const HTML = `<!DOCTYPE html>
         g.fillStyle = '#8a6d3b'; g.font = '34px ' + sans;
         g.fillText('零点旋转木马 · 留言先保密，零点才能拆开', 344, cardY + 168);
         g.fillStyle = '#b45309'; g.font = 'bold 38px ' + sans;
-        g.fillText(roomDoorCode ? '木马号 ' + roomDoorCode + ' · 输号也能串门' : '已经有 ' + roomCount + ' 个朋友来过',
+        g.fillText('已经有 ' + roomCount + ' 个朋友来过',
           344, cardY + 232);
         resolve(c.toDataURL('image/png'));
       };
@@ -3628,16 +3584,13 @@ const HTML = `<!DOCTYPE html>
       body: JSON.stringify({ owner })
     });
     currentRoom = d.id; viewMode = 'room';
-    roomDoorCode = d.doorCode || '';
     lsSet('ny_owner_code_' + d.id, d.ownerCode);
     lsSet('ny_last_room', d.id);
     safeReplaceState('?room=' + encodeURIComponent(d.id));
     document.body.classList.remove('composer-open', 'create-open');
     await enterScope(false);
     modalBox.innerHTML = '<h3>建好了</h3>' +
-      '<p>你的木马号：<strong style="font-size:26px;letter-spacing:3px;">' + escapeHtml(d.doorCode || '') + '</strong><br/>' +
-      '朋友输这个号就能来串门。<br/><br/>' +
-      '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图存好。换手机要用它，丢了找不回。</p>' +
+      '<p>主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图存好。换手机要用它，丢了找不回。</p>' +
       '<div class="modal-actions"><button class="primary" id="posterBtn2">发海报邀请朋友</button>' +
       '<button id="copyOwnerBtn">复制主人码</button>' +
       '<button class="plain" id="copyLinkBtn">复制邀请链接</button>' +
@@ -4525,41 +4478,7 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('soundToggleBtn').onclick = toggleSound;
   syncSoundBtns();
 
-  // 串门：输朋友木马号直达对方旋转木马
-  async function visitByCode(rawCode) {
-    const code = String(rawCode || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    if (code.length !== 6) { showToast('木马号是 6 位，再核对一下'); return false; }
-    try {
-      const d = await api('/api/door/' + encodeURIComponent(code));
-      currentRoom = d.id; viewMode = 'room';
-      roomDoorCode = d.doorCode || code;
-      document.body.classList.remove('composer-open', 'who-open');
-      safeReplaceState('?room=' + encodeURIComponent(d.id));
-      await enterScope(true);
-      showToast('到 ' + (d.owner || 'TA') + ' 的旋转木马了，挂个祝福吧');
-      return true;
-    } catch (err) { showToast(err.message); return false; }
-  }
-  async function visitByDoor() {
-    const input = document.getElementById('doorInput');
-    if (await visitByCode(input.value)) input.value = '';
-  }
-  document.getElementById('visitBtn').onclick = visitByDoor;
-  document.getElementById('doorInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); visitByDoor(); }
-  });
-
   // ===== v4.2 给朋友送祝福面板 =====
-  function recentVisits() {
-    try { const v = JSON.parse(lsGet('ny_recent_visits') || '[]'); return Array.isArray(v) ? v : []; }
-    catch (e) { return []; }
-  }
-  function recordRecentVisit() {
-    if (viewMode !== 'room' || !roomDoorCode || isCurrentUserOwner()) return;
-    const list = recentVisits().filter(r => r && r.code !== roomDoorCode);
-    list.unshift({ code: roomDoorCode, owner: roomOwnerName || 'TA' });
-    lsSet('ny_recent_visits', JSON.stringify(list.slice(0, 8)));
-  }
   function checkNewBlessings() {
     if (viewMode !== 'room' || !currentRoom || !isCurrentUserOwner()) return;
     const key = 'ny_seen_count_' + currentRoom;
@@ -4570,31 +4489,8 @@ const HTML = `<!DOCTYPE html>
     }
     lsSet(key, String(roomCount));
   }
-  function renderRecentList() {
-    const box = document.getElementById('recentList');
-    const list = recentVisits();
-    if (!list.length) {
-      box.innerHTML = '<div class="recent-empty">还没逛过朋友的旋转木马，输个木马号去看看。</div>';
-      return;
-    }
-    box.innerHTML = '';
-    list.forEach(r => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'recent-item';
-      const left = document.createElement('span');
-      left.textContent = '🎠 ' + (r.owner || 'TA') + ' 的旋转木马';
-      const right = document.createElement('span');
-      right.className = 'recent-code'; right.textContent = r.code;
-      b.appendChild(left); b.appendChild(right);
-      b.onclick = async () => { closeBlessPanel(); await visitByCode(r.code); };
-      box.appendChild(b);
-    });
-  }
   function openBlessPanel() {
     document.getElementById('remindToggle').checked = lsGet('ny_remind_blessing') === 'on';
-    document.getElementById('copyDoorCodeBtn').textContent =
-      roomDoorCode ? '复制当前木马号 · ' + roomDoorCode : '先建一座旋转木马，就有木马号了';
-    renderRecentList();
     document.getElementById('blessBackdrop').classList.add('open');
     document.getElementById('blessPanel').classList.add('open');
   }
@@ -4622,7 +4518,6 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('blessGroupBtn').onclick = async () => {
     if (!needMyCarousel()) return;
     const t = '🎠 跨年一起挂祝福！来我的旋转木马留一句话，零点前谁都看不到写了什么，1月1日零点一起拆开。' +
-      (roomDoorCode ? '木马号 ' + roomDoorCode + '，输号也能串门。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
     await copyText(t, '群文案复制好了，再发张海报更热闹');
     closeBlessPanel();
@@ -4631,32 +4526,9 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('blessCoBtn').onclick = () => {
     if (!needMyCarousel()) return;
     const t = '🎠 我们一起共建一座跨年旋转木马吧！每个人来挂一句祝福，零点前互相看不到，1月1日零点一起拆开。' +
-      (roomDoorCode ? '木马号 ' + roomDoorCode + '，输号就能进来。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
     copyText(t, '共建邀请复制好了，发给宿舍闺蜜吧');
   };
-  document.getElementById('blessPasteBtn').onclick = async () => {
-    const input = document.getElementById('blessDoorInput');
-    try {
-      if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('no-clipboard');
-      const t = await navigator.clipboard.readText();
-      const m = String(t || '').toUpperCase().match(/[A-Z0-9]{6}/);
-      if (m) { input.value = m[0]; showToast('粘贴好了，点去看看'); }
-      else showToast('剪贴板里没找到 6 位木马号');
-    } catch (e) { showToast('读不到剪贴板，长按输入框手动粘贴'); input.focus(); }
-  };
-  document.getElementById('blessGoBtn').onclick = async () => {
-    const input = document.getElementById('blessDoorInput');
-    if (await visitByCode(input.value)) { input.value = ''; closeBlessPanel(); }
-  };
-  document.getElementById('blessDoorInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); document.getElementById('blessGoBtn').click(); }
-  });
-  document.getElementById('copyDoorCodeBtn').onclick = () => {
-    if (!roomDoorCode) { showToast('先建一座旋转木马，就有木马号了'); return; }
-    copyText(roomDoorCode, '木马号复制好了，发给朋友吧');
-  };
-
   // 荣耀墙：已来朋友署名榜
   document.getElementById('gloryBtn').onclick = () => {
     const names = wishesCache.slice(0, 20);
@@ -4703,7 +4575,7 @@ const HTML = `<!DOCTYPE html>
   tickCountdown();
   setInterval(tickCountdown, 1000);
 
-  if (currentRoom && storedOwnerCode()) lsSet('ny_last_room', currentRoom); // 只记自己的旋转木马，串门不覆盖
+  if (currentRoom && storedOwnerCode()) lsSet('ny_last_room', currentRoom); // 只记自己的旋转木马
   window.__bootOk = true;
   var __bf = document.getElementById('bootFallback');
   if (__bf) __bf.style.display = 'none';
