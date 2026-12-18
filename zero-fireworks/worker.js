@@ -151,7 +151,9 @@ async function route(req,env){
   check(kv,'请先绑定 MESSAGES 存储空间',503);
   if(path==='/api/rooms' && post){
     await rate(req,kv,'create');
-    const name=clean((await body(req)).name,12,'我');
+    const rawName=(await body(req)).name;
+    check(typeof rawName==='string'&&rawName.trim(),'先给树起个名字');
+    const name=clean(rawName,12);
     const roomId=hex(random(12));
     const ownerCode=Array.from(random(8),n=>'23456789ABCDEFGHJKLMNPQRSTUVWXYZ'[n%32]).join('');
     const room={name,ownerHash:await hash(ownerCode),signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
@@ -355,7 +357,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 </main>
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
-<div id="nameBox" hidden><p>朋友会看到这个名字，留空就叫「我」</p><input id="name" placeholder="你的名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
+<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
 <div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="8 位主人码" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
@@ -586,7 +588,7 @@ async function refresh(){
     }
   }catch(e){say(e.message)}finally{loading=false}
 }
-function start(){$('name').value='';show('nameBox','给新年树起个名字')}
+function start(){$('name').value='';show('nameBox','给新年树起个名字');$('name').focus()}
 function wish(){
   if(!visitor)return id?share():start();
   if(hasBlessed())return say('你已经挂过祝福啦，一棵树只能挂一份');
@@ -601,7 +603,9 @@ $('mine').onclick=()=>{const ownRoom=read('room');if(visitor&&ownRoom&&ownRoom!=
 $('successInvite').onclick=share;
 $('successMine').onclick=()=>location.href='/';
 bind('create',async()=>{
-  const r=await api('/api/rooms','POST',{name:$('name').value});
+  const name=$('name').value.trim();
+  if(!name){say('先给树起个名字');$('name').focus();return}
+  const r=await api('/api/rooms','POST',{name});
   id=r.roomId;visitor=false;token=r.ownerToken;
   save('room',id);save('token:'+id,token);
   room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock};
