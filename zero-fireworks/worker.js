@@ -221,11 +221,31 @@ export default {
 };
 
 const HTML = `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" style="background:#040714">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>零点烟花 · 我的零点夜空</title>
+  <script>
+  // 微信兼容兜底（ES5）：主脚本报错/旧内核不支持新语法时不白屏
+  window.__bootOk=false;
+  window.__showBootError=function(msg){
+    var el=document.getElementById('bootFallback');
+    if(el){el.style.display='block';
+      var m=document.getElementById('bootErrorMsg');
+      if(m&&msg)m.textContent='页面脚本出错：'+String(msg).slice(0,120);}
+  };
+  window.onerror=function(msg){ if(!window.__bootOk)window.__showBootError(msg); };
+  setTimeout(function(){ if(!window.__bootOk)window.__showBootError('加载超时，可能是微信内置浏览器不兼容'); },6000);
+  function __copyLinkFallback(){
+    var t=location.href,ta=document.createElement('textarea');
+    ta.value=t;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy');alert('链接已复制，粘贴到浏览器打开');}
+    catch(e){prompt('长按复制链接，到浏览器打开',t);}
+    document.body.removeChild(ta);
+  }
+  </script>
   <style>
     :root {
       --bg-top: #040714;
@@ -721,9 +741,23 @@ const HTML = `<!DOCTYPE html>
     body.view-home .launcher-dock, body.view-room .launcher-dock { display: none; }
     body.view-room .room-board { display: none !important; }
     .poster-img { width: 100%; border-radius: 14px; margin: 10px 0; }
+    #bootFallback { position: fixed; inset: 0; z-index: 99; display: none; background: #040714; color: #f8fafc;
+      padding: 18vh 28px 0; text-align: center; font-size: 15px; line-height: 1.7; }
+    #bootFallback h2 { font-size: 26px; margin-bottom: 12px; }
+    #bootFallback button { margin-top: 20px; padding: 13px 26px; font-size: 16px; border-radius: 14px; border: none;
+      background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff; font-weight: 600; }
+    #bootErrorMsg { color: #94a3b8; font-size: 12px; margin-top: 14px; word-break: break-all; }
   </style>
 </head>
-<body>
+<body class="view-home" style="background:#040714;color:#f8fafc">
+  <div id="bootFallback">
+    <h2>零点烟花</h2>
+    <p>朋友的话封存进烟花，2027 年 1 月 1 日零点一起打开。</p>
+    <p>当前浏览器没能正常打开页面，复制链接到手机浏览器试试。</p>
+    <button onclick="__copyLinkFallback()">复制链接到浏览器打开</button>
+    <div id="bootErrorMsg"></div>
+  </div>
+  <noscript><div style="position:fixed;inset:0;z-index:100;background:#040714;color:#f8fafc;padding:18vh 28px;text-align:center">零点烟花需要开启 JavaScript 才能打开，请复制链接到浏览器访问。</div></noscript>
   <script>
     const APP_CONFIG = {
       unlockTimestamp: Date.parse('2026-12-31T16:00:00.000Z'), // 2027-01-01 00:00 北京时间，写死不按年份算
@@ -820,6 +854,24 @@ const HTML = `<!DOCTYPE html>
   </div>
 
   <script>
+  // ===== 微信兼容层 =====
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  function safeReplaceState(u){ try{ history.replaceState(null,'',u); }catch(e){} }
+  function roundRectPath(g,x,y,w,h,r){
+    if(g.roundRect){ g.beginPath(); g.roundRect(x,y,w,h,r); return; }
+    r=Math.min(r,w/2,h/2); g.beginPath();
+    g.moveTo(x+r,y); g.arcTo(x+w,y,x+w,y+h,r); g.arcTo(x+w,y+h,x,y+h,r);
+    g.arcTo(x,y+h,x,y,r); g.arcTo(x,y,x+w,y,r); g.closePath();
+  }
+  function copyFallback(t,okMsg){
+    var ta=document.createElement('textarea'); ta.value=t;
+    ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
+    document.body.removeChild(ta);
+    showToast(ok?okMsg:'复制失败，长按链接手动复制');
+  }
   const PALETTES = [
     ['#fbbf24', '#f97316', '#fef08a'],
     ['#f472b6', '#e879f9', '#fbcfe8'],
@@ -834,7 +886,7 @@ const HTML = `<!DOCTYPE html>
     el.addEventListener('blur', () => {
       setTimeout(() => {
         const active = document.activeElement;
-        if (!active || !active.closest('#wishForm')) {
+        if (!active || !(active.closest ? active.closest('#wishForm') : null)) {
           document.body.classList.remove('keyboard-open');
         }
       }, 120);
@@ -851,8 +903,14 @@ const HTML = `<!DOCTYPE html>
     window.visualViewport.addEventListener('scroll', syncViewport);
   }
 
-  const params = new URLSearchParams(location.search);
-  let currentRoom = params.get('room') ? params.get('room').trim() : null;
+  function queryParam(name){
+    try{ return new URLSearchParams(location.search).get(name); }
+    catch(e){
+      var m=location.search.match(new RegExp('[?&]'+name+'=([^&]*)'));
+      return m?decodeURIComponent(m[1]):null;
+    }
+  }
+  let currentRoom = queryParam('room') ? queryParam('room').trim() : null;
 
   // ===== 数据层（v2）：留言/点赞/主人码全部走服务器 KV，跨手机同步 =====
   let wishesCache = [];
@@ -862,14 +920,27 @@ const HTML = `<!DOCTYPE html>
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
   function getCurrentScopeKey() { return scopeId(); }
-  function storedOwnerCode() { return currentRoom ? localStorage.getItem('ny_owner_code_' + currentRoom) : null; }
+  function storedOwnerCode() { return currentRoom ? lsGet('ny_owner_code_' + currentRoom) : null; }
   function isCurrentUserOwner() { return Boolean(currentRoom && storedOwnerCode()); }
   function loadWishes() { return wishesCache; }
   function saveWishes() { /* 服务器为准，本地不存留言 */ }
   async function api(path, opts) {
-    const r = await fetch(path, opts);
+    opts = opts || {};
+    let timer = null;
+    if (window.AbortController && !opts.signal) {
+      const ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(() => ctrl.abort(), 10000);
+    }
+    let r;
+    try {
+      r = await Promise.race([
+        fetch(path, opts),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('网络超时，检查一下再试')), 12000))
+      ]);
+    } finally { if (timer) clearTimeout(timer); }
     let d = {};
-    try { d = await r.json(); } catch {}
+    try { d = await r.json(); } catch (e) {}
     if (!r.ok) throw new Error(d.error || '请求失败，检查一下网络');
     return d;
   }
@@ -895,6 +966,8 @@ const HTML = `<!DOCTYPE html>
   }
   async function enterScope(launch) {
     syncCapsuleUI();
+    renderProfile();
+    renderRoomBoard();
     await fetchWishes();
     renderRoomBoard();
     renderProfile();
@@ -991,8 +1064,11 @@ const HTML = `<!DOCTYPE html>
   })();
   function roomLink() { return location.origin + location.pathname + '?room=' + encodeURIComponent(currentRoom); }
   async function copyText(t, okMsg) {
-    try { await navigator.clipboard.writeText(t); showToast(okMsg); }
-    catch { showToast('复制失败，长按链接手动复制'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(t); showToast(okMsg); return; }
+      catch (e) {}
+    }
+    copyFallback(t, okMsg);
   }
   function drawPoster() {
     return new Promise((resolve) => {
@@ -1039,7 +1115,7 @@ const HTML = `<!DOCTYPE html>
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        g.fillStyle = '#fff'; g.beginPath(); g.roundRect(w / 2 - 175, 900, 350, 350, 24); g.fill();
+        g.fillStyle = '#fff'; roundRectPath(g, w / 2 - 175, 900, 350, 350, 24); g.fill();
         g.drawImage(img, w / 2 - 155, 920, 310, 310);
         finish(true);
       };
@@ -1076,9 +1152,9 @@ const HTML = `<!DOCTYPE html>
       body: JSON.stringify({ owner })
     });
     currentRoom = d.id; viewMode = 'room';
-    localStorage.setItem('ny_owner_code_' + d.id, d.ownerCode);
-    localStorage.setItem('ny_last_room', d.id);
-    history.replaceState(null, '', '?room=' + encodeURIComponent(d.id));
+    lsSet('ny_owner_code_' + d.id, d.ownerCode);
+    lsSet('ny_last_room', d.id);
+    safeReplaceState('?room=' + encodeURIComponent(d.id));
     document.body.classList.remove('composer-open');
     await enterScope(false);
     modalBox.innerHTML = '<h3>' + escapeHtml(owner) + ' 的零点夜空建好了</h3>' +
@@ -1099,7 +1175,9 @@ const HTML = `<!DOCTYPE html>
   let audioCtx = null;
   function playFuse() {
     if (!soundOn) return;
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { audioCtx = audioCtx || new AC(); } catch (e) { return; }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
@@ -1115,7 +1193,9 @@ const HTML = `<!DOCTYPE html>
 
   function playBoom(power = 1) {
     if (!soundOn) return;
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { audioCtx = audioCtx || new AC(); } catch (e) { return; }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const now = audioCtx.currentTime;
     const len = Math.floor(audioCtx.sampleRate * 0.35);
@@ -1530,7 +1610,7 @@ const HTML = `<!DOCTYPE html>
     g.fillStyle = 'rgba(15, 23, 42, 0.78)';
     g.strokeStyle = 'rgba(251, 191, 36, 0.45)';
     g.beginPath();
-    g.roundRect(100, 480, w - 200, 620, 36);
+    roundRectPath(g, 100, 480, w - 200, 620, 36);
     g.fill(); g.stroke();
 
     g.fillStyle = '#fde68a';
@@ -1634,7 +1714,7 @@ const HTML = `<!DOCTYPE html>
     modalBg.classList.add('open');
     modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
     const copyBtn = modalBox.querySelector('#copyCodeBtn');
-    if (copyBtn) copyBtn.onclick = () => { navigator.clipboard?.writeText(code); showToast('主人码已复制'); };
+    if (copyBtn) copyBtn.onclick = () => copyText(code, '主人码已复制');
     modalBox.querySelector('#recoverBtn').onclick = async () => {
       const val = modalBox.querySelector('#recoverCodeInput').value.trim().toUpperCase();
       if (!val) return;
@@ -1643,7 +1723,7 @@ const HTML = `<!DOCTYPE html>
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ code: val })
         });
-        localStorage.setItem('ny_owner_code_' + currentRoom, val);
+        lsSet('ny_owner_code_' + currentRoom, val);
         showToast('已找回夜空主人管理权限');
         closeModal();
       } catch (err) { showToast(err.message); }
@@ -1686,17 +1766,17 @@ const HTML = `<!DOCTYPE html>
   tabSquare.onclick = () => {
     currentRoom = null; viewMode = 'square';
     document.body.classList.remove('composer-open');
-    history.replaceState(null, '', location.pathname);
+    safeReplaceState(location.pathname);
     enterScope(true);
     showToast('已切回跨年广场');
   };
 
   tabRoom.onclick = () => {
     if (!currentRoom) {
-      const last = localStorage.getItem('ny_last_room');
+      const last = lsGet('ny_last_room');
       if (last) {
         currentRoom = last; viewMode = 'room';
-        history.replaceState(null, '', '?room=' + encodeURIComponent(currentRoom));
+        safeReplaceState('?room=' + encodeURIComponent(currentRoom));
       } else {
         viewMode = 'home'; renderProfile();
         showToast('先输入名字，建一片自己的夜空');
@@ -1740,7 +1820,11 @@ const HTML = `<!DOCTYPE html>
   tickCountdown();
   setInterval(tickCountdown, 1000);
 
-  if (currentRoom) localStorage.setItem('ny_last_room', currentRoom);
+  if (currentRoom) lsSet('ny_last_room', currentRoom);
+  window.__bootOk = true;
+  var __bf = document.getElementById('bootFallback');
+  if (__bf) __bf.style.display = 'none';
+  renderProfile();
   enterScope(true);
   setInterval(async () => { await fetchWishes(); renderRoomBoard(); renderProfile(); }, 30000);
 </script>
