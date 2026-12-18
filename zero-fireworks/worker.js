@@ -743,14 +743,11 @@ bind('make',async()=>{
       g.textAlign='center';g.textBaseline='middle';
       function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
       function fit(text,max,size,weight,family){let n=size;g.font=weight+' '+n+'px '+family;while(g.measureText(text).width>max&&n>20){n-=2;g.font=weight+' '+n+'px '+family}return n}
-      // 房主胶囊：头像首字 + 名字
-      const initial=(name||'我').slice(0,1);
+      // 房主胶囊：只留文字
       g.font='700 40px sans-serif';
-      const capW=Math.min(760,120+g.measureText(name+' 的新年树').width+56);
+      const capW=Math.min(760,g.measureText(name+' 的新年树').width+96);
       rr(540-capW/2,56,capW,84,42);g.fillStyle='rgba(255,248,231,.12)';g.fill();g.strokeStyle='rgba(255,206,104,.55)';g.lineWidth=2;g.stroke();
-      g.beginPath();g.arc(540-capW/2+52,98,32,0,7);g.fillStyle=RED;g.fill();g.strokeStyle=GOLD;g.lineWidth=3;g.stroke();
-      g.fillStyle=CREAM;g.font='700 38px "Songti SC","STSong","SimSun",serif';g.fillText(initial,540-capW/2+52,100);
-      g.textAlign='left';g.font='700 40px sans-serif';g.fillStyle=CREAM;g.fillText(name+' 的新年树',540-capW/2+104,100,capW-140);g.textAlign='center';
+      g.font='700 40px sans-serif';g.fillStyle=CREAM;g.fillText(name+' 的新年树',540,100,capW-64);
       // 大标题两行，祝福金色
       const serif='"Songti SC","STSong","SimSun",serif';
       fit('我的新年树还光秃秃的',920,104,'900',serif);g.fillStyle=CREAM;g.shadowColor='rgba(8,14,28,.6)';g.shadowBlur=14;g.shadowOffsetY=4;
