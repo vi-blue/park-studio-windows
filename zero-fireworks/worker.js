@@ -977,13 +977,13 @@ const HTML = `<!DOCTYPE html>
       color: var(--muted); font-size: 12px; }
     body.view-square #bottomPanel { display: flex; }
     body.view-square #nest { display: none; }
-    #nest { --nest-light: #fbbf24; --nest-wall: #3b2f4a; --nest-roof: #7c2d3e;
+    #nest { --nest-light: #fcd34d; --nest-wall: #f3e2c7; --nest-roof: #b84a39;
       display: flex; flex-direction: column; align-items: center; gap: 4px;
       padding: 6px 10px 8px; border-radius: 16px;
       background: rgba(10,16,36,0.55); border: 1px solid var(--border); backdrop-filter: blur(10px); }
-    #nest[data-style="pink"] { --nest-light: #f472b6; --nest-wall: #4a2f42; --nest-roof: #8a2d5e; }
-    #nest[data-style="blue"] { --nest-light: #38bdf8; --nest-wall: #24344f; --nest-roof: #1e3a5f; }
-    #nest[data-style="green"] { --nest-light: #34d399; --nest-wall: #234038; --nest-roof: #14532d; }
+    #nest[data-style="pink"] { --nest-light: #f9a8d4; --nest-wall: #f7e3e0; --nest-roof: #c25e7e; }
+    #nest[data-style="blue"] { --nest-light: #bae6fd; --nest-wall: #e3ecf7; --nest-roof: #4a6fa5; }
+    #nest[data-style="green"] { --nest-light: #bbf7d0; --nest-wall: #e6f0dd; --nest-roof: #4c7a57; }
     #nestSvg { width: min(210px, 56vw); height: auto; display: block; }
     #nestSvg .nest-wall { fill: var(--nest-wall); }
     #nestSvg .nest-roof { fill: var(--nest-roof); }
@@ -1043,6 +1043,195 @@ const HTML = `<!DOCTYPE html>
     #furnitureGrid button.on { border-color: var(--gold); color: #fde68a;
       background: rgba(251,191,36,0.16); }
 
+
+    /* ===== v3.8 萌系治愈视觉大改版 ===== */
+    :root {
+      --cream: #fdf8ec; --cream-2: #fff3d9; --ink: #4a3520; --ink-soft: #8a6d3b;
+      --gold-1: #ffd66b; --gold-2: #f5a623; --rose: #f49ac1; --mint: #b7e4c7;
+      --card-shadow: 0 18px 44px rgba(3, 8, 30, 0.45), 0 3px 10px rgba(3, 8, 30, 0.3);
+    }
+    body {
+      font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
+      background:
+        radial-gradient(ellipse 90% 46% at 50% -6%, rgba(96, 130, 220, 0.5), transparent 62%),
+        radial-gradient(circle at 16% 12%, rgba(255, 214, 107, 0.14), transparent 34%),
+        radial-gradient(circle at 86% 8%, rgba(244, 154, 193, 0.16), transparent 32%),
+        linear-gradient(180deg, #060d2e 0%, #0d1b4a 38%, #1a2c66 66%, #2b447f 86%, #3d5a94 100%);
+    }
+    /* 天空装饰层：月亮光晕 + 远山雪影 + 两侧雪松（SVG 一次绘制，不挡点击） */
+    #skyDecor { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+    #skyDecor svg { width: 100%; height: 100%; display: block; }
+    #skyDecor .star { animation: starTwinkle 2.8s ease-in-out infinite alternate; }
+    @keyframes starTwinkle { from { opacity: 0.25; } to { opacity: 1; } }
+    #skyDecor .moon-halo { animation: moonBreath 5s ease-in-out infinite alternate; }
+    @keyframes moonBreath { from { opacity: 0.55; } to { opacity: 0.9; } }
+    /* 雪花常驻轻飘，满 7 个朋友时更密（原 ms-snow 逻辑保留） */
+    #snowLayer { opacity: 0.5; }
+    body.ms-snow #snowLayer { opacity: 1; }
+    .snowflake { text-shadow: 0 0 6px rgba(255,255,255,0.8); }
+    /* 标题衬线 + 奶白胶囊 */
+    #profileHero h1 {
+      font-family: "Songti SC", "STSong", "SimSun", serif; font-weight: 900;
+      letter-spacing: 2px; color: #fdf6e3;
+      text-shadow: 0 3px 0 rgba(20, 32, 80, 0.55), 0 10px 34px rgba(0,0,0,0.65);
+    }
+    #heroCountdown {
+      display: inline-block; margin-top: 10px; padding: 6px 18px; border-radius: 999px;
+      background: rgba(10, 22, 56, 0.55); border: 1.5px solid rgba(255,255,255,0.4);
+      color: #ffe9b0; font-weight: 600; backdrop-filter: blur(6px);
+    }
+    #heroCount {
+      background: var(--cream); color: var(--ink); border: 2px solid #f0dcae;
+      font-weight: 800; box-shadow: 0 8px 22px rgba(3,8,30,0.4);
+    }
+    #heroMilestone { color: #dbe7ff; font-weight: 600; }
+    #homeHint { font-family: "Songti SC", "STSong", serif; font-size: 19px; color: #fdf6e3; }
+    /* 奶白圆角卡片统一 */
+    .composer, .modal-box, #furnitureBar {
+      background: linear-gradient(180deg, #fffdf6, var(--cream));
+      color: var(--ink); border: 2px solid #f0dcae; border-radius: 26px;
+      box-shadow: var(--card-shadow);
+    }
+    .composer { padding: 20px 18px 16px; }
+    #composerTitle { font-family: "Songti SC", "STSong", serif; font-size: 22px; color: var(--ink); }
+    textarea#msgInput, input#authorInput, #homeCreate input, #doorInput {
+      background: #fffdf6; color: var(--ink); border: 2px solid #ecd9ac;
+      box-shadow: inset 0 2px 6px rgba(138, 109, 59, 0.12);
+    }
+    textarea#msgInput:focus, input#authorInput:focus, #homeCreate input:focus, #doorInput:focus {
+      border-color: var(--gold-2); box-shadow: 0 0 0 4px rgba(245, 166, 35, 0.22);
+    }
+    .char-count { color: #b49b6b; font-weight: 700; }
+    .small-link { color: var(--ink-soft); font-weight: 600; }
+    .modal-box h3 { font-family: "Songti SC", "STSong", serif; color: var(--ink); }
+    .modal-box p { color: #5d4630; }
+    .poster-hint { color: #b45309; font-weight: 700; }
+    /* 按钮：金色渐变主按钮 + 奶白描边次按钮 + 按压回弹 + 呼吸光晕 */
+    button { transition: transform 0.16s cubic-bezier(0.34, 1.8, 0.5, 1), box-shadow 0.2s ease, background 0.2s ease; }
+    button:active { transform: scale(0.94); }
+    button.primary, #homeCreateBtn, #submitBtn, #savePosterBtn, #enterNestBtn, #visitBtn {
+      background: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+      color: #5b3a08; border: 2px solid #ffe3a1; font-weight: 800;
+      box-shadow: 0 10px 26px rgba(245, 166, 35, 0.42), inset 0 1px 0 rgba(255,255,255,0.75);
+      animation: btnBreath 2.6s ease-in-out infinite;
+    }
+    @keyframes btnBreath {
+      0%, 100% { box-shadow: 0 10px 26px rgba(245,166,35,0.42), 0 0 0 0 rgba(255,214,107,0.45); }
+      50% { box-shadow: 0 12px 30px rgba(245,166,35,0.55), 0 0 0 9px rgba(255,214,107,0); }
+    }
+    .dual-btns button.sub-action, #nestRoomBtns .sub-action, .modal-actions button:not(.primary):not(.plain) {
+      background: rgba(253, 248, 236, 0.94); color: var(--ink);
+      border: 2px solid #f0dcae; font-weight: 700;
+      box-shadow: 0 8px 20px rgba(3,8,30,0.35);
+    }
+    #moreBtn, #soundToggleBtn {
+      background: rgba(253, 248, 236, 0.88); color: var(--ink-soft);
+      border: 1.5px solid rgba(240, 220, 174, 0.9); font-weight: 700;
+      box-shadow: 0 6px 16px rgba(3,8,30,0.3);
+    }
+    .toast {
+      background: var(--cream); color: var(--ink); border: 2px solid #f0dcae;
+      border-radius: 999px; font-weight: 700; box-shadow: var(--card-shadow); padding: 10px 18px;
+    }
+    /* 留言挂饰：萌系贴纸图标 + 奶白署名牌 + 轻摇 */
+    .ornament { gap: 0; padding: 2px; animation: ornSway 3.6s ease-in-out infinite alternate; transform-origin: 50% -14px; }
+    @keyframes ornSway { from { transform: translate(-50%, -50%) rotate(-3.5deg); } to { transform: translate(-50%, -50%) rotate(3.5deg); } }
+    .ornament::before {
+      content: ""; width: 2px; height: 16px; margin-bottom: -3px;
+      background: repeating-linear-gradient(180deg, rgba(255,255,255,0.85) 0 3px, transparent 3px 7px);
+    }
+    .ornament .sticker {
+      width: 46px; height: 46px; display: grid; place-items: center;
+      background: radial-gradient(circle at 38% 32%, #ffffff, #fdf3da 78%);
+      border: 3px solid #ffffff; border-radius: 50%;
+      box-shadow: 0 8px 18px rgba(3,8,30,0.45), 0 0 0 2px rgba(240,220,174,0.65), 0 0 22px var(--orb);
+    }
+    .ornament .sticker svg { width: 34px; height: 34px; display: block; }
+    .ornament .who {
+      margin-top: -5px; z-index: 1; font-size: 12px; font-weight: 800; color: #6b4f2a;
+      padding: 2px 10px; border-radius: 999px; background: var(--cream);
+      border: 2px solid #e7c98a; box-shadow: 0 5px 12px rgba(3,8,30,0.4);
+    }
+    .ornament:active .sticker { transform: scale(0.9); }
+    #emptySky {
+      background: rgba(10,22,56,0.5); border: 1.5px dashed rgba(255,255,255,0.45);
+      border-radius: 20px; padding: 16px 20px; width: auto; max-width: 86vw;
+      font-size: 15px; line-height: 1.7; backdrop-filter: blur(6px);
+    }
+    /* 小窝卡片奶白化 */
+    #nest {
+      background: linear-gradient(180deg, rgba(253,248,236,0.96), rgba(255,243,217,0.94));
+      border: 2px solid #f0dcae; border-radius: 24px; box-shadow: var(--card-shadow);
+      padding: 10px 14px 12px; gap: 7px;
+    }
+    #nestSvg { width: min(300px, 76vw); }
+    #nestInfo { color: var(--ink); font-weight: 800; }
+    #doorPlate {
+      background: #fffdf6; color: #b45309; border: 2px solid #e7c98a;
+      box-shadow: inset 0 2px 5px rgba(138,109,59,0.15);
+    }
+    #nestStyles button {
+      background: #fffdf6; color: var(--ink-soft); border: 2px solid #ecd9ac; font-weight: 700;
+    }
+    #nestStyles button.active { background: var(--cream-2); color: #b45309; border-color: var(--gold-2); }
+    /* 小窝房间：暖色墙面氛围 + 奶白家具栏 */
+    #nestRoom {
+      background:
+        radial-gradient(ellipse 80% 40% at 50% -4%, rgba(255, 190, 120, 0.35), transparent 60%),
+        linear-gradient(180deg, #2a2148 0%, #3a2c58 52%, #4a3358 100%);
+    }
+    #nestRoomTitle { font-family: "Songti SC", "STSong", serif; color: #fdf6e3; letter-spacing: 1px; }
+    #roomScene { border: 4px solid #fdf8ec; border-radius: 24px; box-shadow: var(--card-shadow); }
+    #furnitureBar .bar-title { color: #b45309; font-weight: 800; }
+    #furnitureGrid button {
+      background: #fffdf6; color: var(--ink); border: 2px solid #ecd9ac; font-weight: 700;
+      border-radius: 16px; box-shadow: 0 4px 10px rgba(138,109,59,0.14);
+    }
+    #furnitureGrid button.on { background: var(--cream-2); border-color: var(--gold-2); color: #b45309; }
+    /* 谁来过列表奶白卡 */
+    .room-board {
+      background: linear-gradient(180deg, #fffdf6, var(--cream)); color: var(--ink);
+      border: 2px solid #f0dcae; border-radius: 22px; box-shadow: var(--card-shadow);
+    }
+    .room-item { background: #fffdf6; border: 1.5px solid #ecd9ac; color: var(--ink); border-radius: 14px; }
+    /* 动效守卫：系统减少动态时停动画 */
+    @media (prefers-reduced-motion: reduce) {
+      .ornament, .snowflake, #skyDecor .star, #skyDecor .moon-halo,
+      button.primary, #roomScene .flame, #roomScene .win-fw, .nest-smoke { animation: none !important; }
+    }
+
+    /* ===== v3.8 页面结构：胶囊条/大标题/锁条/底部奶白操作卡 ===== */
+    #profileHero { top: 3.2vh; }
+    #ownerCapsule {
+      display: inline-flex; align-items: center; gap: 9px; pointer-events: auto;
+      padding: 5px 20px 5px 6px; border-radius: 999px;
+      background: rgba(10, 22, 56, 0.55); border: 1.5px solid rgba(255,255,255,0.45);
+      backdrop-filter: blur(8px); color: #f8fafc; font-size: 16px; font-weight: 700;
+      box-shadow: 0 8px 22px rgba(3,8,30,0.4);
+    }
+    #ownerAvatar {
+      width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+      background: var(--mint); color: #14532d; font-size: 17px; font-weight: 900;
+      border: 2px solid #ffffff;
+    }
+    #profileHero h1 { margin-top: 12px; line-height: 1.22; font-size: clamp(30px, 8.6vw, 44px); }
+    #profileHero h1 .gold { color: #ffd66b; font-size: 1.18em; }
+    #heroCountdown { font-size: 15px; }
+    #bottomPanel {
+      background: linear-gradient(180deg, #fffdf6, var(--cream));
+      border: 2px solid #f0dcae; border-radius: 30px; box-shadow: var(--card-shadow);
+      padding: 12px 16px 16px; gap: 8px;
+    }
+    #nest { background: transparent; border: none; box-shadow: none; padding: 0; }
+    #nestSvg { width: min(330px, 82vw); }
+    .dual-btns button.main-action { border-radius: 18px; }
+    #homeCreate {
+      background: linear-gradient(180deg, #fffdf6, var(--cream));
+      border: 2px solid #f0dcae; border-radius: 26px; box-shadow: var(--card-shadow);
+      padding: 20px 18px 16px; width: min(380px, 92vw); margin-left: auto; margin-right: auto;
+    }
+    #homeHint { color: var(--ink); text-shadow: none; font-weight: 800; }
+    #squareEntry { color: var(--ink-soft); font-weight: 700; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -1062,6 +1251,42 @@ const HTML = `<!DOCTYPE html>
   </script>
 
   <canvas id="sky"></canvas>
+  <div id="skyDecor" aria-hidden="true"><svg viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <radialGradient id="moonGlow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#f2f7ff" stop-opacity="0.85"/>
+        <stop offset="45%" stop-color="#cfe0ff" stop-opacity="0.32"/>
+        <stop offset="100%" stop-color="#cfe0ff" stop-opacity="0"/>
+      </radialGradient>
+      <g id="pineTree">
+        <rect x="-3" y="-14" width="6" height="14" rx="2" fill="#4a3226"/>
+        <path d="M0 -118 L30 -58 L-30 -58 Z" fill="#1d3a5f"/>
+        <path d="M0 -88 L38 -22 L-38 -22 Z" fill="#24466e"/>
+        <path d="M0 -54 L44 6 L-44 6 Z" fill="#2c5282"/>
+        <g fill="#eef4fb"><circle cx="-24" cy="-56" r="8"/><circle cx="0" cy="-60" r="9"/><circle cx="24" cy="-56" r="8"/><circle cx="-32" cy="-20" r="9"/><circle cx="0" cy="-25" r="10"/><circle cx="32" cy="-20" r="9"/><circle cx="-38" cy="4" r="10"/><circle cx="0" cy="0" r="11"/><circle cx="38" cy="4" r="10"/><circle cx="0" cy="-118" r="7"/></g>
+      </g>
+      <g id="starDot"><circle r="1.8" fill="#ffffff"/></g>
+    </defs>
+    <g fill="#ffffff">
+      <use href="#starDot" class="star" x="34" y="60"/><use href="#starDot" class="star" x="88" y="130" style="animation-delay:.6s"/>
+      <use href="#starDot" class="star" x="150" y="44" style="animation-delay:1.1s"/><use href="#starDot" class="star" x="226" y="96" style="animation-delay:.3s"/>
+      <use href="#starDot" class="star" x="292" y="52" style="animation-delay:1.6s"/><use href="#starDot" class="star" x="352" y="118" style="animation-delay:.9s"/>
+      <use href="#starDot" class="star" x="58" y="238" style="animation-delay:1.3s"/><use href="#starDot" class="star" x="330" y="224" style="animation-delay:.2s"/>
+      <use href="#starDot" class="star" x="196" y="176" style="animation-delay:1.9s"/><use href="#starDot" class="star" x="120" y="300" style="animation-delay:.8s"/>
+      <use href="#starDot" class="star" x="286" y="316" style="animation-delay:1.4s"/><use href="#starDot" class="star" x="370" y="300" style="animation-delay:.5s"/>
+    </g>
+    <circle class="moon-halo" cx="64" cy="104" r="86" fill="url(#moonGlow)"/>
+    <circle cx="64" cy="104" r="40" fill="#eef3fc"/>
+    <g fill="rgba(178,196,226,0.55)"><circle cx="50" cy="92" r="7"/><circle cx="78" cy="114" r="9"/><circle cx="58" cy="124" r="5"/></g>
+    <path d="M0 612 L64 548 L128 600 L196 536 L268 602 L332 552 L400 606 L400 720 L0 720 Z" fill="#16264f" opacity="0.75"/>
+    <path d="M0 612 L64 548 L96 580 L64 572 L34 594 Z M196 536 L232 572 L196 562 L166 584 Z M332 552 L362 580 L332 572 L306 590 Z" fill="#dfeaf8" opacity="0.8"/>
+    <path d="M0 664 Q110 622 210 656 Q310 688 400 648 L400 720 L0 720 Z" fill="#0e1a3e" opacity="0.9"/>
+    <use href="#pineTree" transform="translate(18 706) scale(1.15)"/>
+    <use href="#pineTree" transform="translate(382 706) scale(-1.15 1.15)"/>
+    <use href="#pineTree" transform="translate(56 718) scale(0.8)"/>
+    <use href="#pineTree" transform="translate(344 718) scale(-0.8 0.8)"/>
+  </svg></div>
+
   <div id="skeleton"><div>正在打开天空…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
   <div id="netError"><div id="netErrorMsg">网络不太好，没打开。</div><button id="netRetryBtn">再试一次</button></div>
   <div id="snowLayer"></div>
@@ -1070,6 +1295,7 @@ const HTML = `<!DOCTYPE html>
   <div id="ornamentLayer"></div>
   <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的房门号</div>
   <header id="profileHero">
+    <div id="ownerCapsule"><span id="ownerAvatar">零</span><span id="ownerCapsuleText">零点烟花</span></div>
     <h1 id="heroTitle">零点烟花</h1>
     <div id="heroCountdown">1月1日 00:00 一起绽放</div>
     <div><span id="heroCount">已收到 0 枚烟花</span></div>
@@ -1083,19 +1309,63 @@ const HTML = `<!DOCTYPE html>
   </header>
   <div id="bottomPanel">
     <div id="nest" data-style="warm">
-      <svg id="nestSvg" viewBox="0 0 220 118" aria-label="跨年小窝">
-        <circle class="nest-smoke" cx="168" cy="14" r="6"></circle>
-        <circle class="nest-smoke" cx="176" cy="6" r="4"></circle>
-        <rect x="158" y="22" width="14" height="26" fill="#475569"></rect>
-        <polygon class="nest-roof" points="28,58 110,14 192,58"></polygon>
-        <rect class="nest-wall" x="46" y="56" width="128" height="52" rx="4"></rect>
-        <rect class="nest-light" x="60" y="68" width="24" height="22" rx="3"></rect>
-        <rect class="nest-light" x="136" y="68" width="24" height="22" rx="3"></rect>
-        <rect class="nest-door" x="99" y="72" width="24" height="36" rx="3"></rect>
-        <circle class="nest-light" cx="118" cy="91" r="2.4"></circle>
-        <rect x="64" y="96" width="18" height="6" rx="3" fill="#94a3b8"></rect>
-        <rect x="140" y="96" width="18" height="6" rx="3" fill="#94a3b8"></rect>
-        <ellipse cx="110" cy="112" rx="96" ry="7" fill="rgba(226,232,240,0.85)"></ellipse>
+      <svg id="nestSvg" viewBox="0 0 300 168" aria-label="跨年小窝">
+        <defs>
+          <radialGradient id="winGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.95"/>
+            <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
+          </radialGradient>
+          <g id="nestPine">
+            <rect x="-2.4" y="-10" width="4.8" height="10" rx="2" fill="#5b3a29"/>
+            <path d="M0 -86 L22 -42 L-22 -42 Z" fill="#1d3a5f"/>
+            <path d="M0 -64 L28 -16 L-28 -16 Z" fill="#24466e"/>
+            <path d="M0 -40 L33 4 L-33 4 Z" fill="#2c5282"/>
+            <g fill="#eef4fb"><circle cx="-17" cy="-41" r="6"/><circle cx="0" cy="-44" r="7"/><circle cx="17" cy="-41" r="6"/><circle cx="-24" cy="-15" r="7"/><circle cx="0" cy="-19" r="8"/><circle cx="24" cy="-15" r="7"/><circle cx="-28" cy="3" r="8"/><circle cx="0" cy="0" r="9"/><circle cx="28" cy="3" r="8"/><circle cx="0" cy="-86" r="5"/></g>
+          </g>
+          <g id="nestLantern">
+            <circle r="17" fill="url(#winGlow)"/>
+            <line x1="0" y1="-22" x2="0" y2="-11" stroke="#5b3a29" stroke-width="2.4"/>
+            <ellipse cy="0" rx="10" ry="11" fill="#f6c453" stroke="#b45309" stroke-width="2"/>
+            <ellipse cy="0" rx="5" ry="11" fill="none" stroke="rgba(180,83,9,0.55)" stroke-width="1.6"/>
+            <rect x="-5" y="-14" width="10" height="4" rx="2" fill="#92400e"/>
+            <rect x="-5" y="10" width="10" height="4" rx="2" fill="#92400e"/>
+            <line x1="0" y1="14" x2="0" y2="21" stroke="#dc2626" stroke-width="2.6" stroke-linecap="round"/>
+          </g>
+        </defs>
+        <ellipse cx="150" cy="152" rx="142" ry="15" fill="#eef4fb"/>
+        <ellipse cx="118" cy="146" rx="104" ry="12" fill="#ffffff"/>
+        <use href="#nestPine" transform="translate(30 148) scale(0.92)"/>
+        <use href="#nestPine" transform="translate(270 148) scale(-0.92 0.92)"/>
+        <circle class="nest-smoke" cx="212" cy="26" r="7"></circle>
+        <circle class="nest-smoke" cx="222" cy="15" r="5"></circle>
+        <circle class="nest-smoke" cx="233" cy="6" r="3.6"></circle>
+        <rect x="198" y="30" width="17" height="34" rx="3" fill="#8a5a44"/>
+        <rect x="194" y="26" width="25" height="8" rx="3" fill="#ffffff"/>
+        <rect class="nest-wall" x="72" y="76" width="156" height="70" rx="9"></rect>
+        <rect x="72" y="76" width="156" height="70" rx="9" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="2"/>
+        <polygon class="nest-roof" points="52,82 150,26 248,82"></polygon>
+        <path d="M52 82 L150 26 L248 82 L228 82 L150 40 L72 82 Z" fill="#ffffff"/>
+        <g fill="#ffffff"><circle cx="66" cy="82" r="9"/><circle cx="96" cy="80" r="10"/><circle cx="128" cy="79" r="10"/><circle cx="160" cy="79" r="10"/><circle cx="192" cy="80" r="10"/><circle cx="222" cy="82" r="9"/></g>
+        <circle cx="102" cy="108" r="30" fill="url(#winGlow)"/>
+        <circle cx="198" cy="108" r="30" fill="url(#winGlow)"/>
+        <rect class="nest-light" x="86" y="92" width="32" height="32" rx="7"></rect>
+        <rect class="nest-light" x="182" y="92" width="32" height="32" rx="7"></rect>
+        <path d="M102 92 V124 M86 108 H118 M198 92 V124 M182 108 H214" stroke="#92400e" stroke-width="3.4"/>
+        <rect x="86" y="92" width="32" height="32" rx="7" fill="none" stroke="#92400e" stroke-width="3.4"/>
+        <rect x="182" y="92" width="32" height="32" rx="7" fill="none" stroke="#92400e" stroke-width="3.4"/>
+        <rect x="80" y="124" width="44" height="7" rx="3.5" fill="#ffffff"/>
+        <rect x="176" y="124" width="44" height="7" rx="3.5" fill="#ffffff"/>
+        <path class="nest-door" d="M134 146 V104 a16 16 0 0 1 32 0 V146 Z"></path>
+        <circle class="nest-light" cx="160" cy="124" r="3"></circle>
+        <path d="M138 146 h24" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+        <use href="#nestLantern" transform="translate(62 104)"/>
+        <use href="#nestLantern" transform="translate(238 104)"/>
+        <g fill="rgba(120,150,190,0.5)">
+          <ellipse cx="128" cy="156" rx="5" ry="2.6" transform="rotate(-18 128 156)"/>
+          <ellipse cx="142" cy="160" rx="5" ry="2.6" transform="rotate(14 142 160)"/>
+          <ellipse cx="158" cy="156" rx="5" ry="2.6" transform="rotate(-14 158 156)"/>
+          <ellipse cx="172" cy="160" rx="5" ry="2.6" transform="rotate(16 172 160)"/>
+        </g>
       </svg>
       <div id="nestInfo"><span id="nestTitle">跨年小窝</span><span id="doorPlate">房门号 ------</span></div>
       <button type="button" id="enterNestBtn" class="primary">进小窝看看</button>
@@ -1384,6 +1654,55 @@ const HTML = `<!DOCTYPE html>
     const y = 30 + (row % 4) * 11 + ((h >> 4) % 6);
     return { x: Math.max(7, Math.min(93, x)), y: Math.max(27, Math.min(66, y)) };
   }
+
+  // v3.8 挂饰贴纸图标：烟花/信封/星星/雪花/灯笼/千纸鹤（精绘 SVG，白描边贴纸感）
+  function ornamentIconSvg(kind, color) {
+    const face = '<circle cx="-4" cy="-1" r="1.7" fill="#5b3a29"/><circle cx="4" cy="-1" r="1.7" fill="#5b3a29"/>' +
+      '<path d="M-3 3.4 Q0 6 3 3.4" stroke="#5b3a29" stroke-width="1.7" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="-8" cy="2.6" r="2.6" fill="#f9a8c9" opacity="0.85"/><circle cx="8" cy="2.6" r="2.6" fill="#f9a8c9" opacity="0.85"/>';
+    let inner = '';
+    if (kind === 0) { // 烟花
+      let rays = '';
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI * 2 * i / 12;
+        rays += '<line x1="' + (Math.cos(a) * 5).toFixed(1) + '" y1="' + (Math.sin(a) * 5).toFixed(1) +
+          '" x2="' + (Math.cos(a) * 14).toFixed(1) + '" y2="' + (Math.sin(a) * 14).toFixed(1) +
+          '" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round"/>' +
+          '<circle cx="' + (Math.cos(a) * 16.4).toFixed(1) + '" cy="' + (Math.sin(a) * 16.4).toFixed(1) + '" r="1.9" fill="#f6c453"/>';
+      }
+      inner = rays + '<circle r="5.4" fill="#fff3c4" stroke="#f5a623" stroke-width="1.6"/>';
+    } else if (kind === 1) { // 信封
+      inner = '<rect x="-15" y="-10.5" width="30" height="21" rx="4" fill="#fff8ec" stroke="' + color + '" stroke-width="2.2"/>' +
+        '<path d="M-15 -7 L0 4 L15 -7" stroke="' + color + '" stroke-width="2.2" fill="none" stroke-linejoin="round"/>' +
+        '<path d="M0 8.6 C-6 3.6 -3.4 -1.4 0 1.2 C3.4 -1.4 6 3.6 0 8.6Z" fill="#f472b6"/>';
+    } else if (kind === 2) { // 星星
+      inner = '<path d="M0 -16 L4.4 -5.6 L15.6 -5 L6.8 2.4 L9.8 13.4 L0 7.4 L-9.8 13.4 L-6.8 2.4 L-15.6 -5 L-4.4 -5.6Z" fill="#fcd34d" stroke="#d97706" stroke-width="2" stroke-linejoin="round"/>' + face;
+    } else if (kind === 3) { // 雪花
+      let arms = '';
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI * i / 3, ex = Math.cos(a) * 15, ey = Math.sin(a) * 15;
+        const bx = Math.cos(a) * 10, by = Math.sin(a) * 10;
+        arms += '<line x1="0" y1="0" x2="' + ex.toFixed(1) + '" y2="' + ey.toFixed(1) + '" stroke="#7cc4e8" stroke-width="2.8" stroke-linecap="round"/>' +
+          '<line x1="' + bx.toFixed(1) + '" y1="' + by.toFixed(1) + '" x2="' + (bx + Math.cos(a + 0.7) * 6).toFixed(1) + '" y2="' + (by + Math.sin(a + 0.7) * 6).toFixed(1) + '" stroke="#7cc4e8" stroke-width="2.2" stroke-linecap="round"/>' +
+          '<line x1="' + bx.toFixed(1) + '" y1="' + by.toFixed(1) + '" x2="' + (bx + Math.cos(a - 0.7) * 6).toFixed(1) + '" y2="' + (by + Math.sin(a - 0.7) * 6).toFixed(1) + '" stroke="#7cc4e8" stroke-width="2.2" stroke-linecap="round"/>';
+      }
+      inner = arms + '<circle r="4.4" fill="#e8f6ff" stroke="#7cc4e8" stroke-width="1.8"/>';
+    } else if (kind === 4) { // 灯笼
+      inner = '<line x1="0" y1="-17" x2="0" y2="-12" stroke="#b45309" stroke-width="2.2"/>' +
+        '<ellipse cx="0" cy="0" rx="13.5" ry="12" fill="' + color + '"/>' +
+        '<ellipse cx="0" cy="0" rx="7" ry="12" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="1.8"/>' +
+        '<ellipse cx="0" cy="0" rx="13.5" ry="12" fill="none" stroke="rgba(255,255,255,0.4)" stroke-width="1.8"/>' +
+        '<rect x="-6" y="-15" width="12" height="4" rx="2" fill="#f6c453"/><rect x="-6" y="11" width="12" height="4" rx="2" fill="#f6c453"/>' +
+        '<line x1="0" y1="15" x2="0" y2="19" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round"/>' + face;
+    } else { // 千纸鹤
+      inner = '<path d="M-16 6 L0 -3 L-4 11Z" fill="#fbcfe8" stroke="#db2777" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M16 -10 L2 -1 L9 10Z" fill="#f9a8d4" stroke="#db2777" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M-4 11 L0 -3 L9 10 L1 14Z" fill="#fdf2f8" stroke="#db2777" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<path d="M9 10 L17 3 L13 11Z" fill="#fdf2f8" stroke="#db2777" stroke-width="1.8" stroke-linejoin="round"/>' +
+        '<circle cx="11" cy="5" r="1.5" fill="#5b3a29"/>';
+    }
+    return '<svg viewBox="-20 -20 40 40" aria-hidden="true">' + inner + '</svg>';
+  }
   function renderOrnaments() {
     const layer = document.getElementById('ornamentLayer');
     layer.innerHTML = '';
@@ -1397,9 +1716,10 @@ const HTML = `<!DOCTYPE html>
       el.style.setProperty('--orb', PALETTES[w.colorIdx % PALETTES.length][0]);
       const who = document.createElement('span'); who.className = 'who';
       who.textContent = (w.author || '匿名好友') + (w.hasPhoto ? ' 📷' : '');
-      const orb = document.createElement('span'); orb.className = 'orb';
-      orb.style.animationDelay = (idx % 7) * 0.3 + 's';
-      el.appendChild(orb); el.appendChild(who);
+      const sticker = document.createElement('span'); sticker.className = 'sticker';
+      sticker.innerHTML = ornamentIconSvg(idx % 6, PALETTES[w.colorIdx % PALETTES.length][0]);
+      el.style.animationDelay = (idx % 7) * 0.45 + 's';
+      el.appendChild(sticker); el.appendChild(who);
       el.onclick = () => openWishModal(w.id);
       layer.appendChild(el);
     });
@@ -1413,19 +1733,25 @@ const HTML = `<!DOCTYPE html>
     const ms = document.getElementById('heroMilestone');
     const d = daysLeft();
     cd.textContent = serverUnlocked ? '🎆 零点到了，话都打开了'
-      : '1月1日零点打开 · 还有 ' + d + ' 天';
+      : '🔒 1月1日零点一起拆开 · 还有 ' + d + ' 天';
+    const capName = viewMode === 'home' ? '零点烟花'
+      : viewMode === 'square' ? '广场天空' : ((roomOwnerName || 'TA') + ' 的天空');
+    document.getElementById('ownerCapsuleText').textContent = capName;
+    document.getElementById('ownerAvatar').textContent = capName.slice(0, 1);
     const giveBtn = document.getElementById('giveBtn');
     const inviteBtn = document.getElementById('inviteBtn');
     const whoBtn = document.getElementById('whoBtn');
     const owner = viewMode === 'room' && isCurrentUserOwner();
     document.body.classList.toggle('is-owner', owner);
     if (viewMode === 'home') {
-      title.textContent = '我的天空';
+      title.innerHTML = '建一片<span class="gold">天空</span><br/>等朋友来挂烟花';
       cnt.textContent = '朋友给你留的话，零点一起打开';
       ms.textContent = '';
       document.getElementById('dualBtns').style.display = 'none';
     } else if (viewMode === 'room') {
-      title.textContent = (roomOwnerName || 'TA') + ' 的天空';
+      title.innerHTML = owner
+        ? '来给我的天空<br/>挂一朵<span class="gold">烟花</span>吧'
+        : '来给' + escapeHtml(roomOwnerName || 'TA') + '的天空<br/>挂一朵<span class="gold">烟花</span>吧';
       cnt.textContent = roomCount ? '已经有 ' + roomCount + ' 个朋友来过' : '还没有人来过';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
@@ -1447,7 +1773,7 @@ const HTML = `<!DOCTYPE html>
         whoBtn.style.display = 'none';
       }
     } else {
-      title.textContent = '广场';
+      title.innerHTML = '广场的天空<br/>挂一朵<span class="gold">烟花</span>吧';
       cnt.textContent = '广场只留最新 10 句，全部锁住，零点一起打开';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
@@ -1480,7 +1806,9 @@ const HTML = `<!DOCTYPE html>
   }
   (function makeSnow() {
     const layer = document.getElementById('snowLayer');
-    for (let i = 0; i < 60; i++) {
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const flakeCount = reduceMotion ? 0 : 42; // 轻量雪花，低端机不卡
+    for (let i = 0; i < flakeCount; i++) {
       const f = document.createElement('span');
       f.className = 'snowflake'; f.textContent = '❄';
       f.style.left = Math.random() * 100 + 'vw';
@@ -1581,6 +1909,12 @@ const HTML = `<!DOCTYPE html>
     g.beginPath(); g.ellipse(0, 6, 430, 64, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#f6f9fd';
     g.beginPath(); g.ellipse(-60, -6, 330, 48, 0, 0, Math.PI * 2); g.fill();
+    // 雪地脚印
+    g.fillStyle = 'rgba(120,150,190,0.5)';
+    [[-52, 22, -0.3], [-16, 36, 0.25], [22, 24, -0.25], [58, 38, 0.3]].forEach(function (fp) {
+      g.save(); g.translate(fp[0], fp[1]); g.rotate(fp[2]);
+      g.beginPath(); g.ellipse(0, 0, 17, 8, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    });
     // 烟囱+烟
     g.fillStyle = '#8a5a44'; g.fillRect(128, -318, 52, 96);
     g.fillStyle = 'rgba(255,255,255,0.85)';
@@ -1724,8 +2058,8 @@ const HTML = `<!DOCTYPE html>
       const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
       // 背景：深蓝天空渐变
       const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#0a1638'); grad.addColorStop(0.45, '#16265c');
-      grad.addColorStop(0.78, '#27407e'); grad.addColorStop(1, '#3b5a9e');
+      grad.addColorStop(0, '#060d2e'); grad.addColorStop(0.45, '#12225c');
+      grad.addColorStop(0.78, '#27407e'); grad.addColorStop(1, '#3d5a94');
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
       // 星星（固定种子，每次生成一致）
       const rand = posterSeedRand(20270101);
@@ -1775,6 +2109,19 @@ const HTML = `<!DOCTYPE html>
       // 锁条胶囊
       posterCapsule(g, w / 2, 506, '🔒 1月1日零点一起拆开', 'bold 40px ' + sans,
         '#f8fafc', 'rgba(10,22,56,0.55)', 'rgba(255,255,255,0.4)');
+      // 远山雪影（与页面天空装饰层一致）
+      g.fillStyle = 'rgba(22,38,79,0.8)';
+      g.beginPath();
+      g.moveTo(0, 1470); g.lineTo(180, 1340); g.lineTo(340, 1440); g.lineTo(520, 1320);
+      g.lineTo(700, 1446); g.lineTo(880, 1352); g.lineTo(1080, 1458); g.lineTo(1080, 1620); g.lineTo(0, 1620);
+      g.closePath(); g.fill();
+      g.fillStyle = 'rgba(223,234,248,0.85)';
+      [[180, 1340], [520, 1320], [880, 1352]].forEach(function (pt) {
+        g.beginPath();
+        g.moveTo(pt[0] - 62, pt[1] + 52); g.lineTo(pt[0], pt[1]); g.lineTo(pt[0] + 62, pt[1] + 52);
+        g.lineTo(pt[0] + 22, pt[1] + 38); g.lineTo(pt[0], pt[1] + 52); g.lineTo(pt[0] - 24, pt[1] + 36);
+        g.closePath(); g.fill();
+      });
       // 场景烟花
       posterFirework(g, 150, 700, 92, '#f472b6', '#fbbf24');
       posterFirework(g, 932, 660, 104, '#38bdf8', '#a78bfa');
@@ -1801,6 +2148,13 @@ const HTML = `<!DOCTYPE html>
         g.setLineDash([]);
         if (i < shown.length) {
           const wish = shown[i];
+          // 贴纸白圈（与页面挂饰一致）
+          g.fillStyle = '#fdf3da';
+          g.beginPath(); g.arc(pt[0], pt[1], 72, 0, Math.PI * 2); g.fill();
+          g.strokeStyle = '#ffffff'; g.lineWidth = 7;
+          g.beginPath(); g.arc(pt[0], pt[1], 72, 0, Math.PI * 2); g.stroke();
+          g.strokeStyle = 'rgba(231,201,138,0.8)'; g.lineWidth = 3;
+          g.beginPath(); g.arc(pt[0], pt[1], 79, 0, Math.PI * 2); g.stroke();
           posterOrnamentIcon(g, i % 6, pt[0], pt[1], 1,
             iconCols[(wish.colorIdx || 0) % iconCols.length]);
           posterNameTag(g, pt[0], pt[1] + 66, wish.author);
@@ -2795,7 +3149,7 @@ const HTML = `<!DOCTYPE html>
   ];
   const FURNITURE_ORDER = ['rug', 'curtain', 'chandelier', 'bookshelf', 'tree', 'fireplace', 'lamp', 'sofa', 'pillow', 'doll', 'table', 'catbed'];
   const FURNITURE_COLORS = {
-    sofa: [['#e2725b', '#c4533d'], ['#5b8dd9', '#3f6db3'], ['#7fb069', '#5d8a4c'], ['#b388d9', '#9368bd']],
+    sofa: [['#ef8f76', '#d96a4f'], ['#7aa8dd', '#5784bd'], ['#93c47d', '#71a35a'], ['#c4a3e0', '#a37fc9']],
     pillow: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#7fd1c0', '#57b3a1'], ['#f28b82', '#d96a61']],
     doll: [['#c68b59', '#a9713f'], ['#e8b4b8', '#cf8f97'], ['#a8c3a0', '#87a37f'], ['#9db8dd', '#7c9ac4']],
     lamp: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#b5e48c', '#93c96b']],
@@ -2819,67 +3173,192 @@ const HTML = `<!DOCTYPE html>
     const arr = FURNITURE_COLORS[type] || FURNITURE_COLORS.sofa;
     return arr[((color || 0) % 4 + 4) % 4];
   }
-  // 每种家具的手绘萌系 SVG（固定槽位坐标，viewBox 400x520）
+  // v3.8 家具精绘：贴纸白描边 + 柔影 + 细节（固定槽位，viewBox 400x520）
+  function stickerWrap(inner) {
+    return '<g filter="url(#softShadow)">' + inner + '</g>';
+  }
   function drawFurniture(type, color) {
     const c = furnColors(type, color);
     const main = c[0], dark = c[1];
-    if (type === 'rug') return '<ellipse cx="200" cy="482" rx="152" ry="34" fill="' + main + '"/><ellipse cx="200" cy="482" rx="118" ry="24" fill="none" stroke="' + dark + '" stroke-width="5" stroke-dasharray="10 7"/><ellipse cx="200" cy="482" rx="66" ry="13" fill="' + dark + '" opacity="0.55"/>';
-    if (type === 'curtain') return '<rect x="126" y="34" width="148" height="9" rx="4" fill="#8a5a3b"/><path d="M130 42 q16 70 4 148 l34 0 q-10 -76 -4 -148 z" fill="' + main + '"/><path d="M270 42 q-16 70 -4 148 l-34 0 q10 -76 4 -148 z" fill="' + main + '"/><path d="M146 48 q6 66 0 134 M254 48 q-6 66 0 134" stroke="' + dark + '" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="126" cy="38" r="7" fill="#f6c453"/><circle cx="274" cy="38" r="7" fill="#f6c453"/>';
-    if (type === 'chandelier') return '<line x1="200" y1="0" x2="200" y2="30" stroke="#8a5a3b" stroke-width="4"/><circle cx="200" cy="58" r="34" fill="' + main + '" opacity="0.22"/><path d="M164 62 q36 26 72 0 l-8 -20 q-28 14 -56 0 z" fill="' + main + '"/><circle cx="172" cy="50" r="7" fill="#fff3c4"/><circle cx="200" cy="42" r="8" fill="#fff3c4"/><circle cx="228" cy="50" r="7" fill="#fff3c4"/><circle cx="200" cy="76" r="6" fill="' + dark + '"/>';
-    if (type === 'bookshelf') return '<rect x="10" y="196" width="70" height="166" rx="7" fill="' + main + '"/><rect x="18" y="206" width="54" height="146" fill="' + dark + '"/><rect x="18" y="252" width="54" height="6" fill="' + main + '"/><rect x="18" y="302" width="54" height="6" fill="' + main + '"/>' +
-      '<rect x="22" y="222" width="9" height="30" fill="#e2725b"/><rect x="33" y="218" width="9" height="34" fill="#f6c453"/><rect x="44" y="224" width="9" height="28" fill="#5b8dd9"/><rect x="55" y="220" width="9" height="32" fill="#7fb069"/>' +
-      '<rect x="22" y="272" width="9" height="30" fill="#b388d9"/><rect x="33" y="268" width="9" height="34" fill="#f49ac1"/><rect x="44" y="274" width="9" height="28" fill="#8ecae6"/><circle cx="62" cy="288" r="8" fill="#f6c453"/>' +
-      '<rect x="24" y="322" width="20" height="14" rx="3" fill="#e2725b"/><path d="M34 322 q-10 -16 -18 -18 M34 322 q0 -18 6 -24 M34 322 q12 -14 20 -14" stroke="#7fb069" stroke-width="4" fill="none" stroke-linecap="round"/>';
-    if (type === 'tree') return '<rect x="282" y="348" width="16" height="24" fill="#8a5a3b"/><path d="M290 168 L326 262 L254 262 Z" fill="' + main + '"/><path d="M290 214 L334 322 L246 322 Z" fill="' + main + '" opacity="0.92"/><path d="M290 262 L340 366 L240 366 Z" fill="' + main + '" opacity="0.85"/>' +
-      '<circle cx="290" cy="160" r="9" fill="' + dark + '"/><circle cx="272" cy="238" r="6" fill="#f15bb5"/><circle cx="308" cy="252" r="6" fill="#f6c453"/><circle cx="262" cy="300" r="6" fill="#8ecae6"/><circle cx="318" cy="308" r="6" fill="#e2725b"/><circle cx="290" cy="332" r="6" fill="' + dark + '"/><circle cx="268" cy="348" r="5" fill="#f49ac1"/><circle cx="314" cy="350" r="5" fill="#b5e48c"/>';
-    if (type === 'fireplace') return '<rect x="318" y="276" width="76" height="112" rx="8" fill="' + main + '"/><rect x="310" y="266" width="92" height="14" rx="6" fill="' + dark + '"/><path d="M330 388 v-52 a26 26 0 0 1 52 0 v52 z" fill="#2b1a12"/><rect x="338" y="368" width="36" height="9" rx="4" fill="#8a5a3b" transform="rotate(-8 356 372)"/><rect x="338" y="374" width="36" height="9" rx="4" fill="#6f452a" transform="rotate(7 356 378)"/>' +
-      '<path class="flame" d="M356 322 q16 24 8 44 q-4 10 -8 12 q-4 -2 -8 -12 q-8 -20 8 -44z" fill="#f59e0b"/><path class="flame" d="M356 342 q9 14 4 26 q-2 6 -4 7 q-2 -1 -4 -7 q-5 -12 4 -26z" fill="#fde68a"/>' +
-      '<path d="M330 282 v16 q0 8 8 8 q8 0 8 -8 v-16z" fill="#e2725b"/><path d="M366 282 v16 q0 8 8 8 q8 0 8 -8 v-16z" fill="#7fb069"/>';
-    if (type === 'lamp') return (lampOn ? '<circle cx="92" cy="318" r="42" fill="' + main + '" opacity="0.28"/>' : '') +
-      '<line x1="92" y1="330" x2="92" y2="404" stroke="#5b4632" stroke-width="6" stroke-linecap="round"/><ellipse cx="92" cy="408" rx="20" ry="6" fill="#5b4632"/>' +
-      '<path d="M70 332 L82 292 h20 l12 40 z" fill="' + (lampOn ? main : dark) + '"/><circle cx="92" cy="326" r="7" fill="' + (lampOn ? '#fff3c4' : '#9aa3ad') + '"/>';
-    if (type === 'sofa') return '<rect x="104" y="338" width="176" height="76" rx="22" fill="' + main + '"/><rect x="92" y="366" width="38" height="62" rx="16" fill="' + dark + '"/><rect x="254" y="366" width="38" height="62" rx="16" fill="' + dark + '"/><rect x="122" y="392" width="66" height="34" rx="13" fill="' + dark + '" opacity="0.75"/><rect x="196" y="392" width="66" height="34" rx="13" fill="' + dark + '" opacity="0.75"/><line x1="192" y1="344" x2="192" y2="392" stroke="' + dark + '" stroke-width="5" stroke-linecap="round"/><rect x="116" y="428" width="12" height="16" fill="#5b4632"/><rect x="256" y="428" width="12" height="16" fill="#5b4632"/>';
-    if (type === 'pillow') return '<rect x="132" y="368" width="46" height="46" rx="14" fill="' + main + '" transform="rotate(-9 155 391)"/><path d="M155 380 l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1z" fill="#fff8ec"/>';
-    if (type === 'doll') return '<circle cx="228" cy="352" r="11" fill="' + main + '"/><circle cx="258" cy="352" r="11" fill="' + main + '"/><circle cx="228" cy="352" r="5" fill="' + dark + '"/><circle cx="258" cy="352" r="5" fill="' + dark + '"/><circle cx="243" cy="370" r="22" fill="' + main + '"/><ellipse cx="243" cy="402" rx="20" ry="18" fill="' + main + '"/><ellipse cx="243" cy="404" rx="11" ry="10" fill="#fff3e0"/><circle cx="235" cy="368" r="3" fill="#33241a"/><circle cx="251" cy="368" r="3" fill="#33241a"/><ellipse cx="243" cy="376" rx="6" ry="4.5" fill="#fff3e0"/><circle cx="243" cy="374" r="2.4" fill="#33241a"/><circle cx="228" cy="378" r="4" fill="#f49ac1" opacity="0.8"/><circle cx="258" cy="378" r="4" fill="#f49ac1" opacity="0.8"/>';
-    if (type === 'table') return '<ellipse cx="192" cy="452" rx="58" ry="15" fill="' + main + '"/><rect x="150" y="452" width="9" height="30" fill="' + dark + '"/><rect x="225" y="452" width="9" height="30" fill="' + dark + '"/><rect x="168" y="428" width="24" height="17" rx="5" fill="#fff8ec"/><path d="M192 432 q13 2 0 10" stroke="#fff8ec" stroke-width="4" fill="none"/><path d="M174 420 q3 -7 0 -12 M184 420 q3 -7 0 -12" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="216" cy="438" r="9" fill="#e2725b"/><path d="M216 430 q2 -7 8 -8" stroke="#7fb069" stroke-width="3" fill="none" stroke-linecap="round"/>';
-    if (type === 'catbed') return '<ellipse cx="322" cy="468" rx="46" ry="20" fill="' + main + '"/><ellipse cx="322" cy="460" rx="36" ry="15" fill="' + dark + '"/><ellipse cx="322" cy="456" rx="24" ry="12" fill="#f2e3d5"/><circle cx="304" cy="448" r="11" fill="#f2e3d5"/><path d="M296 442 l-3 -9 9 5 M310 440 l4 -8 5 9" fill="#f2e3d5"/><path d="M299 449 q3 3 6 0 M308 449 q3 3 6 0" stroke="#8a6d55" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M344 458 q16 -4 14 -16" stroke="#e8cdb2" stroke-width="7" fill="none" stroke-linecap="round"/>';
+    const W = 'stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"';
+    if (type === 'rug') return stickerWrap(
+      '<ellipse cx="200" cy="484" rx="156" ry="35" fill="' + main + '" ' + W + '/>' +
+      '<ellipse cx="200" cy="484" rx="128" ry="27" fill="none" stroke="' + dark + '" stroke-width="4" stroke-dasharray="11 8"/>' +
+      '<ellipse cx="200" cy="484" rx="92" ry="19" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="3.4"/>' +
+      '<ellipse cx="200" cy="484" rx="52" ry="11" fill="' + dark + '" opacity="0.6"/>' +
+      '<path d="M150 484 l7 -4 7 4 -7 4z M236 484 l7 -4 7 4 -7 4z M193 484 l7 -4 7 4 -7 4z" fill="#fff8ec"/>');
+    if (type === 'curtain') return stickerWrap(
+      '<rect x="122" y="30" width="156" height="10" rx="5" fill="#8a5a3b" ' + W + '/>' +
+      '<circle cx="120" cy="35" r="8" fill="#f6c453" ' + W + '/><circle cx="280" cy="35" r="8" fill="#f6c453" ' + W + '/>' +
+      '<path d="M128 40 q20 78 6 158 q14 8 34 2 q-12 -82 -6 -160z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M272 40 q-20 78 -6 158 q-14 8 -34 2 q12 -82 6 -160z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M142 50 q8 72 2 140 M156 50 q4 70 0 138 M258 50 q-8 72 -2 140 M244 50 q-4 70 0 138" stroke="' + dark + '" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.75"/>' +
+      '<path d="M132 150 q18 10 36 2 M268 150 q-18 10 -36 2" stroke="#f6c453" stroke-width="5" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="150" cy="156" r="5" fill="#f6c453"/><circle cx="250" cy="156" r="5" fill="#f6c453"/>');
+    if (type === 'chandelier') return stickerWrap(
+      '<line x1="200" y1="0" x2="200" y2="34" stroke="#8a5a3b" stroke-width="4"/>' +
+      '<circle cx="200" cy="62" r="46" fill="url(#lampGlow)"/>' +
+      '<path d="M158 66 q42 30 84 0 l-10 -26 q-32 16 -64 0z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M166 58 q34 20 68 0" stroke="rgba(255,255,255,0.7)" stroke-width="4" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="168" cy="50" r="8" fill="#fff3c4" ' + W + '/><circle cx="200" cy="40" r="9" fill="#fff3c4" ' + W + '/><circle cx="232" cy="50" r="8" fill="#fff3c4" ' + W + '/>' +
+      '<path d="M176 84 q4 10 0 16 M200 90 q4 10 0 16 M224 84 q4 10 0 16" stroke="' + dark + '" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="176" cy="104" r="4" fill="' + main + '"/><circle cx="200" cy="110" r="4.6" fill="' + main + '"/><circle cx="224" cy="104" r="4" fill="' + main + '"/>');
+    if (type === 'bookshelf') return stickerWrap(
+      '<rect x="8" y="192" width="76" height="174" rx="10" fill="' + main + '" ' + W + '/>' +
+      '<rect x="17" y="202" width="58" height="154" rx="6" fill="' + dark + '"/>' +
+      '<rect x="17" y="250" width="58" height="7" fill="' + main + '"/><rect x="17" y="302" width="58" height="7" fill="' + main + '"/>' +
+      '<rect x="21" y="218" width="10" height="32" rx="2" fill="#ef8f76"/><rect x="33" y="214" width="10" height="36" rx="2" fill="#f6c453"/><rect x="45" y="220" width="10" height="30" rx="2" fill="#7aa8dd"/><rect x="57" y="216" width="10" height="34" rx="2" fill="#93c47d"/>' +
+      '<path d="M21 226 h10 M33 222 h10 M45 228 h10 M57 224 h10" stroke="rgba(255,255,255,0.8)" stroke-width="2.4"/>' +
+      '<rect x="21" y="270" width="10" height="32" rx="2" fill="#c4a3e0"/><rect x="33" y="266" width="10" height="36" rx="2" fill="#f49ac1"/><rect x="45" y="272" width="10" height="30" rx="2" fill="#8ecae6"/>' +
+      '<circle cx="64" cy="286" r="9" fill="#f6c453" ' + W + '/><circle cx="61" cy="284" r="1.8" fill="#5b3a29"/><circle cx="67" cy="284" r="1.8" fill="#5b3a29"/>' +
+      '<rect x="24" y="328" width="22" height="16" rx="4" fill="#ef8f76" ' + W + '/>' +
+      '<path d="M35 328 q-12 -18 -20 -20 M35 328 q-1 -20 6 -27 M35 328 q13 -16 22 -15" stroke="#71a35a" stroke-width="4.4" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="15" cy="306" r="5" fill="#93c47d"/><circle cx="41" cy="299" r="5" fill="#93c47d"/><circle cx="58" cy="311" r="5" fill="#93c47d"/>');
+    if (type === 'tree') return stickerWrap(
+      '<rect x="268" y="356" width="44" height="26" rx="7" fill="#b84a39" ' + W + '/>' +
+      '<rect x="262" y="348" width="56" height="13" rx="6" fill="#d96a4f" ' + W + '/>' +
+      '<path d="M290 150 L330 252 L250 252Z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M290 200 L340 314 L240 314Z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M290 252 L348 362 L232 362Z" fill="' + main + '" ' + W + '/>' +
+      '<path d="M258 240 q32 16 64 0 M248 302 q42 20 84 0 M240 350 q50 22 100 0" stroke="rgba(255,255,255,0.85)" stroke-width="6" fill="none" stroke-linecap="round"/>' +
+      '<path d="M290 128 l5.4 11 12 1.6 -8.8 8.4 2.2 12 -10.8 -5.8 -10.8 5.8 2.2 -12 -8.8 -8.4 12 -1.6z" fill="' + dark + '" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<circle cx="272" cy="230" r="7" fill="#f15bb5" ' + W + '/><circle cx="310" cy="244" r="7" fill="#f6c453" ' + W + '/>' +
+      '<circle cx="262" cy="294" r="7" fill="#8ecae6" ' + W + '/><circle cx="320" cy="302" r="7" fill="#ef8f76" ' + W + '/>' +
+      '<circle cx="290" cy="326" r="7" fill="' + dark + '" ' + W + '/><circle cx="266" cy="344" r="6" fill="#f49ac1" ' + W + '/><circle cx="316" cy="346" r="6" fill="#b5e48c" ' + W + '/>' +
+      '<circle cx="290" cy="272" r="3" fill="#fff3c4"/><circle cx="276" cy="314" r="3" fill="#fff3c4"/><circle cx="306" cy="282" r="3" fill="#fff3c4"/>');
+    if (type === 'fireplace') return stickerWrap(
+      '<rect x="314" y="272" width="82" height="118" rx="10" fill="' + main + '" ' + W + '/>' +
+      '<path d="M314 300 h82 M314 330 h82 M314 360 h82 M338 272 v28 M368 272 v28 M326 300 v30 M356 300 v30 M384 300 v30 M340 330 v30 M370 330 v30" stroke="' + dark + '" stroke-width="3" opacity="0.65"/>' +
+      '<rect x="306" y="260" width="98" height="16" rx="8" fill="#8a5a3b" ' + W + '/>' +
+      '<path d="M328 390 v-54 a27 27 0 0 1 54 0 v54z" fill="#2b1a12"/>' +
+      '<ellipse cx="355" cy="366" rx="30" ry="26" fill="url(#lampGlow)"/>' +
+      '<rect x="334" y="368" width="42" height="10" rx="5" fill="#8a5a3b" transform="rotate(-8 355 373)"/>' +
+      '<rect x="334" y="375" width="42" height="10" rx="5" fill="#6f452a" transform="rotate(7 355 380)"/>' +
+      '<path class="flame" d="M355 316 q18 27 9 49 q-4 11 -9 13 q-5 -2 -9 -13 q-9 -22 9 -49z" fill="#f59e0b"/>' +
+      '<path class="flame" d="M355 338 q10 16 5 29 q-2 7 -5 8 q-3 -1 -5 -8 q-5 -13 5 -29z" fill="#fde68a"/>' +
+      '<path d="M326 278 v18 q0 9 9 9 q9 0 9 -9 v-18z" fill="#ef8f76" ' + W + '/><path d="M366 278 v18 q0 9 9 9 q9 0 9 -9 v-18z" fill="#93c47d" ' + W + '/>' +
+      '<path d="M326 286 h18 M366 286 h18" stroke="#ffffff" stroke-width="4"/>' +
+      '<rect x="306" y="388" width="98" height="10" rx="5" fill="' + dark + '"/>');
+    if (type === 'lamp') return stickerWrap(
+      (lampOn ? '<circle cx="92" cy="316" r="52" fill="url(#lampGlow)"/>' : '') +
+      '<line x1="92" y1="332" x2="92" y2="404" stroke="#5b4632" stroke-width="6.4" stroke-linecap="round"/>' +
+      '<ellipse cx="92" cy="409" rx="22" ry="7" fill="#5b4632" ' + W + '/>' +
+      '<path d="M66 336 L80 288 h24 l14 48z" fill="' + (lampOn ? main : dark) + '" ' + W + '/>' +
+      '<path d="M74 322 h36 M79 306 h26" stroke="rgba(255,255,255,0.75)" stroke-width="3.6" stroke-linecap="round"/>' +
+      '<circle cx="92" cy="330" r="7.6" fill="' + (lampOn ? '#fff3c4' : '#9aa3ad') + '"/>' +
+      '<circle cx="84" cy="314" r="2" fill="#5b3a29"/><circle cx="100" cy="314" r="2" fill="#5b3a29"/>' +
+      '<path d="M88 319 q4 3.4 8 0" stroke="#5b3a29" stroke-width="2" fill="none" stroke-linecap="round"/>');
+    if (type === 'sofa') return stickerWrap(
+      '<rect x="102" y="332" width="180" height="82" rx="26" fill="' + main + '" ' + W + '/>' +
+      '<path d="M118 348 q22 10 44 2 M222 348 q22 10 44 2" stroke="' + dark + '" stroke-width="4.4" fill="none" stroke-linecap="round" opacity="0.7"/>' +
+      '<line x1="192" y1="338" x2="192" y2="396" stroke="' + dark + '" stroke-width="5" stroke-linecap="round"/>' +
+      '<circle cx="152" cy="366" r="4" fill="' + dark + '"/><circle cx="232" cy="366" r="4" fill="' + dark + '"/>' +
+      '<rect x="118" y="390" width="70" height="38" rx="15" fill="' + dark + '" ' + W + '/>' +
+      '<rect x="196" y="390" width="70" height="38" rx="15" fill="' + dark + '" ' + W + '/>' +
+      '<path d="M126 402 q26 8 54 0 M204 402 q26 8 54 0" stroke="rgba(255,255,255,0.55)" stroke-width="3.6" fill="none" stroke-linecap="round"/>' +
+      '<rect x="88" y="362" width="42" height="68" rx="19" fill="' + main + '" ' + W + '/>' +
+      '<rect x="254" y="362" width="42" height="68" rx="19" fill="' + main + '" ' + W + '/>' +
+      '<ellipse cx="109" cy="376" rx="13" ry="8" fill="rgba(255,255,255,0.4)"/><ellipse cx="275" cy="376" rx="13" ry="8" fill="rgba(255,255,255,0.4)"/>' +
+      '<rect x="114" y="430" width="13" height="17" rx="4" fill="#5b4632"/><rect x="257" y="430" width="13" height="17" rx="4" fill="#5b4632"/>');
+    if (type === 'pillow') return stickerWrap(
+      '<g transform="rotate(-9 155 391)"><rect x="130" y="366" width="50" height="50" rx="16" fill="' + main + '" ' + W + '/>' +
+      '<rect x="137" y="373" width="36" height="36" rx="11" fill="none" stroke="rgba(255,255,255,0.8)" stroke-width="2.6" stroke-dasharray="5 4"/>' +
+      '<path d="M155 379 l4.4 9.4 10.2 1.2 -7.5 7 2 10 -9.1 -5 -9.1 5 2 -10 -7.5 -7 10.2 -1.2z" fill="#fff8ec"/></g>' +
+      '<g transform="rotate(8 218 396)"><rect x="198" y="376" width="40" height="40" rx="13" fill="' + dark + '" ' + W + '/>' +
+      '<circle cx="218" cy="396" r="7" fill="#fff8ec"/><circle cx="218" cy="387" r="4.4" fill="#f9a8c9"/><circle cx="209" cy="400" r="4.4" fill="#f9a8c9"/><circle cx="227" cy="400" r="4.4" fill="#f9a8c9"/></g>');
+    if (type === 'doll') return stickerWrap(
+      '<circle cx="226" cy="348" r="12.4" fill="' + main + '" ' + W + '/><circle cx="260" cy="348" r="12.4" fill="' + main + '" ' + W + '/>' +
+      '<circle cx="226" cy="348" r="5.6" fill="#f9c6d3"/><circle cx="260" cy="348" r="5.6" fill="#f9c6d3"/>' +
+      '<ellipse cx="243" cy="404" rx="22" ry="20" fill="' + main + '" ' + W + '/>' +
+      '<ellipse cx="243" cy="406" rx="12" ry="11" fill="#fff3e0"/>' +
+      '<ellipse cx="220" cy="420" rx="10" ry="7" fill="' + main + '" ' + W + '/><ellipse cx="266" cy="420" rx="10" ry="7" fill="' + main + '" ' + W + '/>' +
+      '<circle cx="243" cy="368" r="24" fill="' + main + '" ' + W + '/>' +
+      '<path d="M232 346 q11 -8 22 0" stroke="' + dark + '" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="234" cy="366" r="3.2" fill="#33241a"/><circle cx="252" cy="366" r="3.2" fill="#33241a"/>' +
+      '<circle cx="235" cy="364.8" r="1.1" fill="#ffffff"/><circle cx="253" cy="364.8" r="1.1" fill="#ffffff"/>' +
+      '<ellipse cx="243" cy="375" rx="7" ry="5.2" fill="#fff3e0"/><circle cx="243" cy="373" r="2.7" fill="#33241a"/>' +
+      '<path d="M243 376 q0 4 -4.4 4.6 M243 376 q0 4 4.4 4.6" stroke="#33241a" stroke-width="1.9" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="226" cy="377" r="5" fill="#f49ac1" opacity="0.9"/><circle cx="260" cy="377" r="5" fill="#f49ac1" opacity="0.9"/>' +
+      '<path d="M243 390 l-9 -6 v12z M243 390 l9 -6 v12z" fill="#e85d75"/><circle cx="243" cy="390" r="3.4" fill="#c94a62"/>');
+    if (type === 'table') return stickerWrap(
+      '<rect x="146" y="452" width="10" height="32" rx="4" fill="' + dark + '"/><rect x="228" y="452" width="10" height="32" rx="4" fill="' + dark + '"/>' +
+      '<ellipse cx="192" cy="452" rx="62" ry="16" fill="' + main + '" ' + W + '/>' +
+      '<ellipse cx="192" cy="448" rx="48" ry="11" fill="rgba(255,255,255,0.35)"/>' +
+      '<ellipse cx="176" cy="446" rx="17" ry="4.6" fill="#fff8ec"/>' +
+      '<rect x="164" y="424" width="25" height="18" rx="6" fill="#fff8ec" ' + W + '/>' +
+      '<path d="M189 428 q14 2 0 11" stroke="#fff8ec" stroke-width="4.4" fill="none"/>' +
+      '<path d="M168 428 h17" stroke="#c98a5a" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M171 416 q3.4 -7 0 -13 M181 416 q3.4 -7 0 -13" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="216" cy="436" r="10" fill="#e85d5d" ' + W + '/><path d="M216 427 q2 -8 9 -9" stroke="#71a35a" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+      '<ellipse cx="212" cy="432" rx="3" ry="4.6" fill="rgba(255,255,255,0.65)"/>');
+    if (type === 'catbed') return stickerWrap(
+      '<ellipse cx="322" cy="470" rx="50" ry="21" fill="' + main + '" ' + W + '/>' +
+      '<ellipse cx="322" cy="461" rx="39" ry="16" fill="' + dark + '"/>' +
+      '<ellipse cx="322" cy="458" rx="30" ry="12" fill="#fff3e0"/>' +
+      '<ellipse cx="326" cy="456" rx="23" ry="11" fill="#f2e3d5"/>' +
+      '<path d="M310 450 q8 -5 16 0 M314 458 q8 -4 16 0" stroke="#d9bfa4" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="303" cy="447" r="12" fill="#f2e3d5" ' + W + '/>' +
+      '<path d="M295 440 l-3.4 -10 9.6 5.4 M311 438 l4.4 -9 5.4 10" fill="#f2e3d5" stroke="#ffffff" stroke-width="2.6" stroke-linejoin="round"/>' +
+      '<path d="M297 440 l-1.6 -5 5 2.8 M312 439 l2.4 -4.6 2.8 5.2" fill="#f9c6d3"/>' +
+      '<path d="M298 448 q3 3 6 0 M308 448 q3 3 6 0" stroke="#8a6d55" stroke-width="2.1" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="307" cy="452" r="1.8" fill="#e88ca0"/>' +
+      '<path d="M346 460 q17 -4 15 -18" stroke="#e8cdb2" stroke-width="7.4" fill="none" stroke-linecap="round"/>' +
+      '<path d="M356 448 q4 1 6 4" stroke="#d9bfa4" stroke-width="3.4" fill="none" stroke-linecap="round"/>' +
+      '<text x="282" y="428" font-size="15" fill="#b49b6b" font-weight="bold">z</text><text x="272" y="414" font-size="19" fill="#b49b6b" font-weight="bold">z</text>');
     return '';
   }
   function roomSceneSvg() {
     const lightMap = { warm: '#fbbf24', pink: '#f472b6', blue: '#38bdf8', green: '#34d399' };
     const glow = lightMap[roomNestStyle] || '#fbbf24';
-    let out = '<defs><linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3f66"/><stop offset="1" stop-color="#3a3157"/></linearGradient>' +
-      '<linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9c6a42"/><stop offset="1" stop-color="#7c4f2e"/></linearGradient></defs>';
-    // 墙面 + 木地板（固定画面）
+    let out = '<defs>' +
+      '<linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b5578"/><stop offset="0.6" stop-color="#59466e"/><stop offset="1" stop-color="#4a3a5e"/></linearGradient>' +
+      '<linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b07a4a"/><stop offset="1" stop-color="#8a5a34"/></linearGradient>' +
+      '<radialGradient id="lampGlow" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.9"/><stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>' +
+      '<filter id="softShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="3.4" flood-color="#2a1a2e" flood-opacity="0.35"/></filter>' +
+      '<pattern id="wallDots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="2.2" fill="rgba(255,240,214,0.16)"/><path d="M25 22 l1.8 3.8 3.8 1.8 -3.8 1.8 -1.8 3.8 -1.8 -3.8 -3.8 -1.8 3.8 -1.8z" fill="rgba(255,214,107,0.2)"/></pattern>' +
+      '</defs>';
+    // 墙面暖色渐变 + 墙纸小图案 + 木地板透视纹理（固定画面）
     out += '<rect x="0" y="0" width="400" height="356" fill="url(#wallGrad)"/>';
+    out += '<rect x="0" y="0" width="400" height="356" fill="url(#wallDots)"/>';
     out += '<polygon points="0,356 400,356 400,520 0,520" fill="url(#floorGrad)"/>';
-    out += '<path d="M0 392 H400 M0 432 H400 M0 476 H400" stroke="rgba(0,0,0,0.16)" stroke-width="4"/>';
-    out += '<path d="M70 356 L40 520 M150 356 L140 520 M240 356 L252 520 M330 356 L362 520" stroke="rgba(0,0,0,0.12)" stroke-width="4"/>';
-    out += '<rect x="0" y="346" width="400" height="12" fill="#2e2748"/>';
-    // 窗户：窗外星空烟花
-    out += '<rect x="138" y="40" width="124" height="156" rx="12" fill="#f5e6c8"/><rect x="146" y="48" width="108" height="140" rx="8" fill="#101c44"/>';
-    out += '<circle cx="166" cy="70" r="2.4" fill="#fff"/><circle cx="196" cy="60" r="2" fill="#fff"/><circle cx="238" cy="76" r="2.4" fill="#fff"/><circle cx="220" cy="150" r="2" fill="#fff"/><circle cx="162" cy="140" r="2" fill="#fff"/>';
-    out += '<circle cx="232" cy="66" r="13" fill="#f8ecd0"/><circle cx="227" cy="62" r="11" fill="#101c44" opacity="0.35"/>';
-    out += '<g class="win-fw" stroke="#f472b6" stroke-width="3" stroke-linecap="round"><path d="M176 104 v-18 M176 104 l13 -13 M176 104 h18 M176 104 l13 13 M176 104 v18 M176 104 l-13 13 M176 104 h-18 M176 104 l-13 -13"/></g>';
-    out += '<g class="win-fw" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"><path d="M224 132 v-14 M224 132 l10 -10 M224 132 h14 M224 132 l10 10 M224 132 v14 M224 132 l-10 10 M224 132 h-14 M224 132 l-10 -10"/></g>';
-    out += '<path d="M146 176 q28 -16 54 0 q26 -16 54 0 v12 h-108z" fill="#e8eef7"/>';
-    out += '<line x1="200" y1="48" x2="200" y2="188" stroke="#f5e6c8" stroke-width="6"/><line x1="146" y1="118" x2="254" y2="118" stroke="#f5e6c8" stroke-width="6"/>';
-    out += '<rect x="130" y="194" width="140" height="10" rx="5" fill="#e8d5ae"/>';
+    out += '<path d="M0 384 H400 M0 416 H400 M0 452 H400 M0 492 H400" stroke="rgba(70,40,18,0.28)" stroke-width="3.4"/>';
+    out += '<path d="M56 356 L18 520 M128 356 L108 520 M200 356 L200 520 M272 356 L292 520 M344 356 L382 520" stroke="rgba(70,40,18,0.2)" stroke-width="3.4"/>';
+    out += '<path d="M20 400 q40 -6 80 0 M240 434 q50 -7 100 0 M60 472 q44 -6 88 0" stroke="rgba(255,220,170,0.25)" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    out += '<rect x="0" y="344" width="400" height="14" fill="#3c2f52"/><rect x="0" y="344" width="400" height="4" fill="rgba(255,240,214,0.35)"/>';
+    // 圆拱窗：窗外烟花月亮雪山
+    out += '<path d="M136 202 V96 a64 64 0 0 1 128 0 V202Z" fill="#f5e6c8"/>';
+    out += '<path d="M145 196 V98 a55 55 0 0 1 110 0 V196Z" fill="#101c44"/>';
+    out += '<circle cx="166" cy="84" r="2.6" fill="#fff"/><circle cx="196" cy="66" r="2.1" fill="#fff"/><circle cx="240" cy="90" r="2.6" fill="#fff"/><circle cx="222" cy="158" r="2.1" fill="#fff"/><circle cx="162" cy="150" r="2.1" fill="#fff"/><circle cx="186" cy="120" r="1.8" fill="#fff"/>';
+    out += '<circle cx="234" cy="76" r="15" fill="#f8ecd0"/><circle cx="228" cy="71" r="12.6" fill="#101c44" opacity="0.32"/>';
+    out += '<g class="win-fw" stroke="#f49ac1" stroke-width="3.2" stroke-linecap="round"><path d="M176 112 v-19 M176 112 l13 -13 M176 112 h19 M176 112 l13 13 M176 112 v19 M176 112 l-13 13 M176 112 h-19 M176 112 l-13 -13"/></g>';
+    out += '<circle cx="176" cy="112" r="3.4" fill="#fff3c4"/>';
+    out += '<g class="win-fw" stroke="#ffd66b" stroke-width="3" stroke-linecap="round"><path d="M226 140 v-15 M226 140 l11 -11 M226 140 h15 M226 140 l11 11 M226 140 v15 M226 140 l-11 11 M226 140 h-15 M226 140 l-11 -11"/></g>';
+    out += '<path d="M145 182 q28 -18 55 -2 q27 -16 55 2 v14 h-110z" fill="#eef4fb"/>';
+    out += '<line x1="200" y1="46" x2="200" y2="196" stroke="#f5e6c8" stroke-width="6.4"/>';
+    out += '<line x1="145" y1="128" x2="255" y2="128" stroke="#f5e6c8" stroke-width="6.4"/>';
+    out += '<path d="M136 202 V96 a64 64 0 0 1 128 0 V202" fill="none" stroke="#ffffff" stroke-width="3.4"/>';
+    out += '<rect x="126" y="200" width="148" height="11" rx="5.5" fill="#fdf8ec"/>';
+    out += '<circle cx="150" cy="200" r="6" fill="#ffffff"/><circle cx="200" cy="198" r="7" fill="#ffffff"/><circle cx="250" cy="200" r="6" fill="#ffffff"/>';
     // 墙上挂画
-    out += '<rect x="26" y="54" width="76" height="94" rx="8" fill="#8a5a3b"/><rect x="34" y="62" width="60" height="78" fill="#16224f"/>';
-    out += '<g stroke="#f6c453" stroke-width="3" stroke-linecap="round"><path d="M64 92 v-14 M64 92 l10 -10 M64 92 h14 M64 92 l-10 -10 M64 92 h-14"/></g><path d="M40 140 l16 -18 12 12 10 -9 12 15z" fill="#2e7d52"/><circle cx="82" cy="76" r="6" fill="#f8ecd0"/>';
+    out += '<rect x="24" y="50" width="80" height="100" rx="10" fill="#8a5a3b" stroke="#ffffff" stroke-width="3"/>';
+    out += '<rect x="33" y="59" width="62" height="82" rx="5" fill="#16224f"/>';
+    out += '<g stroke="#ffd66b" stroke-width="3.2" stroke-linecap="round"><path d="M64 92 v-15 M64 92 l11 -11 M64 92 h15 M64 92 l-11 -11 M64 92 h-15"/></g><circle cx="64" cy="92" r="3" fill="#fff3c4"/>';
+    out += '<path d="M38 141 l17 -19 13 13 11 -10 13 16z" fill="#2e7d52"/><path d="M55 122 l6 7 -6 2 -5 -3z M79 125 l5 6 -5 2 -4 -3z" fill="#eef4fb"/>';
+    out += '<circle cx="84" cy="74" r="6.4" fill="#f8ecd0"/><circle cx="42" cy="70" r="1.9" fill="#fff"/><circle cx="52" cy="108" r="1.9" fill="#fff"/>';
     // 时钟指向零点
-    out += '<circle cx="334" cy="84" r="32" fill="#fff8ec"/><circle cx="334" cy="84" r="32" fill="none" stroke="#8a5a3b" stroke-width="6"/>';
-    out += '<circle cx="334" cy="60" r="3" fill="#b84a5e"/><circle cx="358" cy="84" r="3" fill="#c9b896"/><circle cx="334" cy="108" r="3" fill="#c9b896"/><circle cx="310" cy="84" r="3" fill="#c9b896"/>';
-    out += '<line x1="334" y1="84" x2="334" y2="62" stroke="#33241a" stroke-width="5" stroke-linecap="round"/><line x1="334" y1="84" x2="340" y2="66" stroke="#b84a5e" stroke-width="4" stroke-linecap="round"/><circle cx="334" cy="84" r="4" fill="#33241a"/>';
-    // 彩灯串 + 暖光
-    out += '<path d="M0 18 Q100 52 200 26 Q300 52 400 18" stroke="rgba(255,255,255,0.35)" stroke-width="2" fill="none"/>';
-    const bulbCols = ['#fbbf24', '#f472b6', '#38bdf8', '#34d399', '#f6c453', '#f49ac1', '#8ecae6', '#b5e48c'];
+    out += '<circle cx="334" cy="84" r="34" fill="#fff8ec" stroke="#8a5a3b" stroke-width="6.4"/>';
+    out += '<circle cx="334" cy="84" r="27" fill="none" stroke="#f0dcae" stroke-width="2.4" stroke-dasharray="3 6"/>';
+    out += '<circle cx="334" cy="58" r="3.4" fill="#e85d75"/><circle cx="360" cy="84" r="3" fill="#c9b896"/><circle cx="334" cy="110" r="3" fill="#c9b896"/><circle cx="308" cy="84" r="3" fill="#c9b896"/>';
+    out += '<line x1="334" y1="84" x2="334" y2="60" stroke="#33241a" stroke-width="5.4" stroke-linecap="round"/><line x1="334" y1="84" x2="341" y2="65" stroke="#e85d75" stroke-width="4.2" stroke-linecap="round"/><circle cx="334" cy="84" r="4.4" fill="#33241a"/>';
+    // 彩灯串发光 + 暖光氛围
+    out += '<path d="M0 16 Q100 54 200 26 Q300 54 400 16" stroke="rgba(255,255,255,0.4)" stroke-width="2.2" fill="none"/>';
+    const bulbCols = ['#ffd66b', '#f49ac1', '#8ecae6', '#b5e48c', '#ffd66b', '#f49ac1', '#8ecae6', '#b5e48c'];
     for (let i = 0; i < 8; i++) {
       const bx = 28 + i * 49, by = 30 + Math.sin(i * 1.4) * 9;
-      out += '<circle cx="' + bx + '" cy="' + by + '" r="5" fill="' + bulbCols[i] + '"/>';
+      out += '<circle cx="' + bx + '" cy="' + by + '" r="13" fill="' + bulbCols[i] + '" opacity="0.3"/>';
+      out += '<circle cx="' + bx + '" cy="' + by + '" r="5.4" fill="' + bulbCols[i] + '" stroke="#ffffff" stroke-width="1.8"/>';
     }
-    out += '<ellipse cx="200" cy="240" rx="190" ry="170" fill="' + glow + '" opacity="0.07"/>';
+    out += '<ellipse cx="200" cy="246" rx="196" ry="176" fill="' + glow + '" opacity="0.09"/>';
     // 家具（固定槽位，按层级顺序画）
     FURNITURE_ORDER.forEach(function (type) {
       const item = furnitureItem(type);
@@ -3011,7 +3490,7 @@ const HTML = `<!DOCTYPE html>
     const hero = document.getElementById('heroCountdown');
     if (hero) {
       hero.textContent = diff <= 0 ? '🎆 零点到了，话都打开了'
-        : '1月1日零点打开 · 还有 ' + d + ' 天 ' + h + ':' + m + ':' + s;
+        : '🔒 1月1日零点一起拆开 · 还有 ' + d + ' 天 ' + h + ':' + m + ':' + s;
     }
   }
   tickCountdown();
