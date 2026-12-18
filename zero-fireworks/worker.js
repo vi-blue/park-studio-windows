@@ -674,7 +674,9 @@ bind('make',async()=>{
       const g=c.getContext('2d');
       const NAVY='#0d172d',CREAM='#fff8e7',GOLD='#ffce68',RED='#bf1621',INK='#24304d';
       g.fillStyle=NAVY;g.fillRect(0,0,1080,1920);
-      g.drawImage(tree,0,300,1080,1220);
+      // 主图 cover 裁切居中，禁止拉伸变形
+      const tw=tree.naturalWidth||720,th=tree.naturalHeight||1080,scale=Math.max(1080/tw,1220/th),sw=1080/scale,sh=1220/scale;
+      g.drawImage(tree,(tw-sw)/2,(th-sh)/2,sw,sh,0,300,1080,1220);
       const fade=g.createLinearGradient(0,300,0,640);fade.addColorStop(0,NAVY);fade.addColorStop(1,'rgba(13,23,45,0)');
       g.fillStyle=fade;g.fillRect(0,300,1080,340);
       const fade2=g.createLinearGradient(0,1180,0,1520);fade2.addColorStop(0,'rgba(13,23,45,0)');fade2.addColorStop(1,NAVY);
@@ -705,21 +707,21 @@ bind('make',async()=>{
       rr(540-lockW/2,448,lockW,80,40);g.fillStyle='rgba(13,23,45,.55)';g.fill();g.strokeStyle='rgba(255,206,104,.6)';g.lineWidth=2;g.stroke();
       g.fillStyle=CREAM;g.fillText(lock,540,490);
       // 底部奶白大圆角卡
-      rr(48,1548,984,324,44);g.fillStyle=CREAM;g.fill();g.strokeStyle='rgba(232,179,75,.65)';g.lineWidth=3;g.stroke();
+      rr(48,1508,984,364,44);g.fillStyle=CREAM;g.fill();g.strokeStyle='rgba(232,179,75,.65)';g.lineWidth=3;g.stroke();
       if(qr){
-        g.save();g.beginPath();g.arc(232,1710,124,0,7);g.clip();g.fillStyle='#fff';g.fillRect(108,1586,248,248);g.drawImage(qr,116,1594,232,232);g.restore();
-        g.beginPath();g.arc(232,1710,124,0,7);g.strokeStyle=GOLD;g.lineWidth=5;g.stroke();
-        g.textAlign='left';g.fillStyle=RED;fit('长按识别，给我挂个祝福',560,54,'800','sans-serif');g.fillText('长按识别，给我挂个祝福',404,1662,560);
-        g.fillStyle='rgba(36,48,77,.68)';fit('零点新年树 · 留言先保密，到点才能拆开',560,34,'500','sans-serif');g.fillText('零点新年树 · 留言先保密，到点才能拆开',404,1742,560);
+        rr(76,1536,324,324,28);g.fillStyle='#fff';g.fill();g.strokeStyle=GOLD;g.lineWidth=5;g.stroke();
+        g.drawImage(qr,88,1548,300,300);
+        g.textAlign='left';g.fillStyle=RED;fit('长按识别，给我挂个祝福',540,54,'800','sans-serif');g.fillText('长按识别，给我挂个祝福',436,1652,540);
+        g.fillStyle='rgba(36,48,77,.68)';fit('零点新年树 · 留言先保密，到点才能拆开',540,34,'500','sans-serif');g.fillText('零点新年树 · 留言先保密，到点才能拆开',436,1748,540);
         g.textAlign='center';
       }else{
-        g.fillStyle=RED;fit('打开链接，给我挂个祝福',880,54,'800','sans-serif');g.fillText('打开链接，给我挂个祝福',540,1648);
-        g.fillStyle=INK;fit(url,900,42,'600','monospace');g.fillText(url,540,1748,900);
+        g.fillStyle=RED;fit('打开链接，给我挂个祝福',880,54,'800','sans-serif');g.fillText('打开链接，给我挂个祝福',540,1658);
+        g.fillStyle=INK;fit(url,900,42,'600','monospace');g.fillText(url,540,1768,900);
       }
-      return c.toDataURL('image/jpeg',.93);
+      return c.toDataURL('image/png');
     }
     try{
-      const qr=await imageFrom('https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=16&data='+encodeURIComponent(url),true);
+      const qr=await imageFrom('https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=24&color=000000&bgcolor=ffffff&data='+encodeURIComponent(url),true);
       $('poster').src=paint(qr);$('tip').textContent='微信里长按海报，选择保存图片';
     }catch(e){$('poster').src=paint(null);$('tip').textContent='二维码没加载出来，已换成邀请链接。长按或截屏保存'}
     if(url===link()&&!$('shade').hidden&&!$('shareBox').hidden)show('posterBox','保存邀请海报');
