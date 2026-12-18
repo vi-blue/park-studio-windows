@@ -749,15 +749,15 @@ bind('make',async()=>{
       g.textAlign='left';g.font='700 40px sans-serif';g.fillStyle=CREAM;g.fillText(name+' 的新年树',540-capW/2+104,100,capW-140);g.textAlign='center';
       // 大标题两行，祝福金色
       const serif='"Songti SC","STSong","SimSun",serif';
-      fit('来给我的新年树',920,104,'900',serif);g.fillStyle=CREAM;g.shadowColor='rgba(8,14,28,.6)';g.shadowBlur=14;g.shadowOffsetY=4;
-      g.fillText('来给我的新年树',540,238);
-      const t2a='挂个',t2b='祝福',t2c='吧';
+      fit('我的新年树还光秃秃的',920,104,'900',serif);g.fillStyle=CREAM;g.shadowColor='rgba(8,14,28,.6)';g.shadowBlur=14;g.shadowOffsetY=4;
+      g.fillText('我的新年树还光秃秃的',540,238);
+      const t2a='来挂一份',t2b='祝福',t2c='吧';
       fit(t2a+t2b+t2c,920,104,'900',serif);
       const wA=g.measureText(t2a).width,wB=g.measureText(t2b).width,wC=g.measureText(t2c).width,x0=540-(wA+wB+wC)/2;
       g.textAlign='left';g.fillStyle=CREAM;g.fillText(t2a,x0,362);g.fillStyle=GOLD;g.fillText(t2b,x0+wA,362);g.fillStyle=CREAM;g.fillText(t2c,x0+wA+wB,362);g.textAlign='center';
       g.shadowBlur=0;g.shadowOffsetY=0;
       // 锁条胶囊
-      const lock='🔒 1月1日零点一起拆开';
+      const lock='🔒 跨年零点一起打开';
       g.font='600 42px sans-serif';const lockW=g.measureText(lock).width+84;
       rr(540-lockW/2,448,lockW,80,40);g.fillStyle='rgba(13,23,45,.55)';g.fill();g.strokeStyle='rgba(255,206,104,.6)';g.lineWidth=2;g.stroke();
       g.fillStyle=CREAM;g.fillText(lock,540,490);
@@ -766,11 +766,11 @@ bind('make',async()=>{
       if(qr){
         rr(76,1536,324,324,28);g.fillStyle='#fff';g.fill();g.strokeStyle=GOLD;g.lineWidth=5;g.stroke();
         g.drawImage(qr,88,1548,300,300);
-        g.textAlign='left';g.fillStyle=RED;fit('长按识别，给我挂个祝福',540,54,'800','sans-serif');g.fillText('长按识别，给我挂个祝福',436,1652,540);
-        g.fillStyle='rgba(36,48,77,.68)';fit('零点新年树 · 留言先保密，到点才能拆开',540,34,'500','sans-serif');g.fillText('零点新年树 · 留言先保密，到点才能拆开',436,1748,540);
+        g.textAlign='left';g.fillStyle=RED;fit('扫码进来，挂上你的祝福',540,54,'800','sans-serif');g.fillText('扫码进来，挂上你的祝福',436,1652,540);
+        g.fillStyle='rgba(36,48,77,.68)';fit('零点新年树 · 话先封存，零点再拆',540,34,'500','sans-serif');g.fillText('零点新年树 · 话先封存，零点再拆',436,1748,540);
         g.textAlign='center';
       }else{
-        g.fillStyle=RED;fit('打开链接，给我挂个祝福',880,54,'800','sans-serif');g.fillText('打开链接，给我挂个祝福',540,1658);
+        g.fillStyle=RED;fit('打开链接，挂上你的祝福',880,54,'800','sans-serif');g.fillText('打开链接，挂上你的祝福',540,1658);
         g.fillStyle=INK;fit(url,900,42,'600','monospace');g.fillText(url,540,1768,900);
       }
       return c.toDataURL('image/png');
