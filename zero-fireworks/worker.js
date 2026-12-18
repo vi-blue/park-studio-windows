@@ -88,7 +88,7 @@ async function issue(id,room){
   return payload+'.'+btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
 async function authorize(req,id,room){
-  const parts=/^Bearer ([a-f0-9]{24})\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(req.headers.get('authorization')||'');
+  const parts=/^Bearer ([a-f0-9]{24}|666666|888888)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(req.headers.get('authorization')||'');
   check(parts && parts[1]===id && Number(parts[2])>Date.now() &&
     await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(parts[3]),encoder.encode(id+'.'+parts[2])),
     '请重新输入这棵树的主人码',403);
@@ -162,7 +162,7 @@ async function route(req,env){
     await put(kv,'room:'+roomId,JSON.stringify(room));
     return json({roomId,name,ownerCode,ownerToken:await issue(roomId,room),url:'https://go.lingdian2027.top/?room='+roomId,now:Date.now()},201);
   }
-  const match=/^\/api\/rooms\/([a-f0-9]{24})(?:\/(owner\/verify|messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
+  const match=/^\/api\/rooms\/([a-f0-9]{24}|666666|888888)(?:\/(owner\/verify|messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
   check(match,'找不到这个地址',404);
   const [,id,action,mid,photo]=match;
   const rk='room:'+id,mk='msg:'+id+':',pk='photo:'+id+':';
@@ -173,6 +173,17 @@ async function route(req,env){
   const del=method==='DELETE' && action==='messages' && mid && !photo;
   if(verify||add) await rate(req,kv,verify?'verify':'message');
   const data=post?await body(req):{};
+  // Preset lucky-number rooms: seeded lazily on first visit, only if absent,
+  // so existing messages/owner data are never overwritten. Owner code = room id,
+  // stored only as its SHA-256 hash like every other room.
+  async function ensureSpecialRoom(){
+    if(id!=='666666'&&id!=='888888')return;
+    await serial(rk,async()=>{
+      if(await kv.get(rk))return;
+      const room={name:id,ownerHash:await hash(id),signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
+      await put(kv,rk,JSON.stringify(room));
+    });
+  }
   async function handle(){
     const room=await kv.get(rk,'json');
     check(room,'还没找到这棵树，稍后再试试',404);
@@ -225,6 +236,7 @@ async function route(req,env){
     }
     return json({error:'这个操作暂不支持'},405);
   }
+  await ensureSpecialRoom();
   return add||del?serial(rk,handle):handle();
 }
 export default {
