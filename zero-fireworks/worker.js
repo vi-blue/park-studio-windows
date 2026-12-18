@@ -303,7 +303,7 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 .tag:focus,.tag:hover,.tag.front{z-index:1000!important}
 .tag:active{transform:none}
 .tag.stacked:not(:hover):not(:focus):not(.front) .swing{zoom:.78}
-.swing{display:flex;align-items:center;flex-direction:column;transform-origin:50% 0;animation:sway 3.6s ease-in-out infinite alternate;filter:drop-shadow(0 2px 2px #270a06ad);pointer-events:none}
+.swing{display:flex;align-items:center;flex-direction:column;transform-origin:50% 0;animation:sway var(--sway-dur,3.8s) ease-in-out infinite alternate;filter:drop-shadow(0 2px 2px #270a06ad);pointer-events:none}
 .charm{height:calc(var(--unit) * 38);width:calc(var(--unit) * 30);display:flex;align-items:center;flex-direction:column}
 .charm:before{content:"";width:2px;height:24%;border-radius:2px;background:linear-gradient(#ffd98a,#c93a22);box-shadow:1px 0 #a22612}
 .lantern .shape{width:95%;height:58%;background:radial-gradient(ellipse at 43% 53%,#ff8733,#ed2c11 56%,#930c0c 86%);border-radius:48%;border:1px solid #ffb141;box-shadow:0 0 7px #f85a1b99,inset 0 -2px 3px #921310;position:relative}
@@ -319,14 +319,14 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 .tag:focus .nameplate,.tag.front .nameplate,.tag:hover .nameplate{max-width:155px;transform:translateX(var(--label-shift,0px));font-size:11px}
 .tag.fresh{z-index:999!important;animation:hang .76s cubic-bezier(.22,.7,.3,1) both}
 @keyframes hang{0%{transform:translateY(-14px) scale(.8);opacity:0}55%{transform:translateY(6px) scale(1.08);opacity:1}76%{transform:translateY(-4px)}100%{transform:translateY(0) scale(1);opacity:1}}
-@keyframes sway{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+@keyframes sway{from{transform:rotate(calc(var(--sway,5deg)*-1))}to{transform:rotate(var(--sway,5deg))}}
 @media(prefers-reduced-motion:reduce){.tag.fresh,.swing{animation:none}}
 .light,.star{position:absolute;display:block;background:#fff9ca;border-radius:100%;width:6px;height:6px;box-shadow:0 0 7px 4px #ffd45c,0 0 23px 12px #ff9b28;animation:pulse 1.5s infinite alternate}
 .star{font-size:32px;color:#fff5ae;text-shadow:0 0 12px gold;width:auto;height:auto;background:none;box-shadow:none;left:60%;top:12%}
 @keyframes pulse{to{opacity:.45;transform:scale(.7)}}
 .spark{position:absolute;border-radius:50%;width:5px;height:5px;background:white;animation:fall 6s linear infinite}
-.flake{position:absolute;border-radius:50%;width:3px;height:3px;background:rgba(255,255,255,.5);box-shadow:0 0 4px rgba(255,255,255,.35);animation:fall 12s linear infinite;pointer-events:none;will-change:top,transform}
-@keyframes fall{from{top:-2%;transform:translateX(0)}to{top:102%;transform:translateX(var(--drift,12px))}}
+.flake{position:absolute;border-radius:50%;width:4px;height:4px;background:rgba(255,255,255,.92);box-shadow:0 0 6px rgba(255,255,255,.65);animation:fall 10s linear infinite;pointer-events:none;will-change:top,transform;z-index:3}
+@keyframes fall{0%{top:-2%;transform:translateX(0)}25%{transform:translateX(calc(var(--drift,14px)*.55))}50%{transform:translateX(calc(var(--drift,14px)*-.35))}75%{transform:translateX(calc(var(--drift,14px)*.8))}100%{top:102%;transform:translateX(var(--drift,14px))}}
 .spark{animation:burst .85s ease-out forwards;background:#ffdf74;box-shadow:0 0 6px #ffac44}
 @keyframes burst{to{transform:translate(var(--x),var(--y));opacity:0}}
 footer{position:absolute;left:0;right:0;bottom:0;z-index:8;padding:0 17px calc(6px + env(safe-area-inset-bottom)*.3);background:transparent}
@@ -460,12 +460,12 @@ function dot(cls,x,y){
 }
 function snow(count){
   for(let i=0;i<count;i++){
-    const d=dot('flake',Math.random()*100,0),size=2+Math.random()*2.6,dur=9+Math.random()*6;
+    const d=dot('flake',Math.random()*100,0),size=3+Math.random()*3.4,dur=8+Math.random()*5;
     d.style.width=d.style.height=size.toFixed(1)+'px';
-    d.style.opacity=(.28+Math.random()*.42).toFixed(2);
+    d.style.opacity=(.55+Math.random()*.4).toFixed(2);
     d.style.animationDuration=dur.toFixed(1)+'s';
     d.style.animationDelay=(-Math.random()*dur).toFixed(1)+'s';
-    d.style.setProperty('--drift',(-18+Math.random()*36).toFixed(0)+'px');
+    d.style.setProperty('--drift',(-26+Math.random()*52).toFixed(0)+'px');
   }
 }
 function burst(x,y){
@@ -530,7 +530,7 @@ function ornaments(mode){
       el=document.createElement('button');
       el.className='tag';
       el.innerHTML='<span class="swing"><span class="charm" aria-hidden="true"><span class="shape"><i></i></span></span><span class="nameplate"></span></span>';
-      el.firstChild.style.animationDelay=-(index%11)*.31+'s';
+      el.firstChild.style.animationDelay=-(index%13)*.37+'s';el.firstChild.style.setProperty('--sway',(4.2+((index*37)%10)*.22).toFixed(2)+'deg');el.firstChild.style.setProperty('--sway-dur',(3.2+((index*53)%10)*.16).toFixed(2)+'s');
       el.onfocus=()=>raiseTag(el);
       el.onblur=()=>{if(front===el)raiseTag(null)};
       el.onclick=e=>{e.stopPropagation();raiseTag(el);list(m.id)};
@@ -568,8 +568,8 @@ function render(mode){
   const n=room.msgCount;$('count').textContent=n;
   $('fx').textContent='';
   if(n>=3)for(const [x,y] of [[11,22],[33,20],[54,18],[77,24],[23,40],[64,37],[86,43],[49,50],[32,61],[74,60]])dot('light',x,y).style.animationDelay=-x/10+'s';
-  snow(18);
-  if(n>=7)snow(4);
+  snow(28);
+  if(n>=7)snow(6);
   if(n>=12)dot('star',60,12).textContent='★';
   $('hint').textContent=n>=12?'快挂满啦':n>=7?'挂了大半棵':n>=3?'树开始热闹了':'满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦';
   ornaments(mode);
