@@ -8,7 +8,7 @@
 // 「我的旋转木马」为默认入口。
 // 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
-// 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
+// 解锁时间固定为北京时间 2027-01-01 00:00，不提供环境变量覆盖。
 
 const DEFAULT_UNLOCK = '2026-12-31T16:00:00.000Z'; // 北京时间 2027-01-01 00:00
 const SQUARE_ID = 'square';
@@ -55,10 +55,6 @@ const SQUARE_SEED = [
   { author: '远行客', colorIdx: 2, tag: '晴空蔚蓝', text: '把遗憾留在昨天，去追下一场海边的日出。', likes: 7, capsule: true }
 ];
 
-function unlockAt(env) {
-  const t = env && env.UNLOCK_AT ? Date.parse(env.UNLOCK_AT) : Date.parse(DEFAULT_UNLOCK);
-  return Number.isFinite(t) ? t : Date.parse(DEFAULT_UNLOCK);
-}
 function json(data, status) {
   return new Response(JSON.stringify(data), {
     status: status || 200,
@@ -216,12 +212,12 @@ async function handleApi(request, env, url) {
   if (!env.MESSAGES) return json({ error: '服务器还没绑定 KV（变量名 MESSAGES），请先完成部署设置' }, 500);
   const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const now = Date.now();
-  const unlock = unlockAt(env);
+  const unlock = Date.parse(DEFAULT_UNLOCK);
   const unlocked = now >= unlock;
 
   if (url.pathname === '/api/health') return json({ ok: true, now, unlockAt: unlock, unlocked });
 
-  // POST /api/rooms  建我的旋转木马（主人码服务端生成只存哈希；同时生成木马号与小窝）
+  // POST /api/rooms 建立私人旋转木马；主人码仅以 SHA-256 哈希写入 KV。
   if (request.method === 'POST' && url.pathname === '/api/rooms') {
     if (!(await rateLimit(env, request, 'room', 20))) return json({ error: '建得太频繁了，稍后再试' }, 429);
     const body = await readJson(request);
@@ -269,7 +265,7 @@ async function handleApi(request, env, url) {
     return json({ ok: true, nestStyle: room.nestStyle, nestFurniture: publicFurniture(room), doorCode: room.doorCode });
   }
 
-  // GET /api/rooms/:id  读旋转木马/广场（所有留言零点前不返回内容；广场只给最新 10 条）
+  // GET /api/rooms/:id 读取房间；解锁前只返回署名和挂饰元数据。
   if (request.method === 'GET' && parts.length === 3 && parts[1] === 'rooms') {
     const room = await getRoom(env, parts[2], now);
     if (!room) return json({ error: '这座旋转木马不存在，链接可能抄错了' }, 404);
@@ -282,14 +278,14 @@ async function handleApi(request, env, url) {
     return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, totalCount: all.length, doorCode: room.square ? null : (room.doorCode || null), nestStyle: room.square ? null : (room.nestStyle || 'warm'), nestFurniture: room.square ? null : publicFurniture(room), nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
   }
 
-  // POST /api/rooms/:id/messages  留言（我的旋转木马与广场一律封存到零点，不公开）
+  // POST /api/rooms/:id/messages 留言；所有正文与照片统一封存到零点。
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
     if (!room) return json({ error: '这座旋转木马不存在，链接可能抄错了' }, 404);
     if (!(await rateLimit(env, request, 'msg', 30))) return json({ error: '留言太频繁了，歇一会儿再来' }, 429);
     const body = await readJson(request);
     const author = clean(body.author != null ? body.author : body.from, 12) || '匿名好友';
-    const text = clean(body.text, 200);
+    const text = clean(body.text, 120);
     const rawColor = body.colorIdx != null ? body.colorIdx : body.color;
     const colorIdx = Number.isInteger(rawColor) && rawColor >= 0 && rawColor <= 3 ? rawColor : 0;
     const tag = TAGS.includes(body.tag) ? body.tag : TAGS[colorIdx];
@@ -1590,7 +1586,7 @@ const HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>零点旋转木马 · 我的旋转木马</title>
+  <title>我的跨年旋转木马 · 零点旋转木马</title>
   <meta name="description" content="建一座旋转木马，让朋友把祝福挂在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="零点旋转木马" />
@@ -2415,7 +2411,7 @@ const HTML = `<!DOCTYPE html>
       transform-style: preserve-3d; animation: rotor3dSpin 36s linear infinite; will-change: transform; }
     @keyframes rotor3dSpin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
     .ride-unit { position: absolute; left: 0; top: 0; width: 98px; height: 132px;
-      margin: -66px 0 0 -49px; transform: rotateY(var(--a)) translateZ(var(--orbit-r));
+      margin: -66px 0 0 -49px; transform: rotateY(calc(var(--a) + 90deg)) translateZ(var(--orbit-r));
       transform-style: preserve-3d; backface-visibility: visible; }
     .ride-unit.wide { width: 112px; margin-left: -56px; }
     .ride-bob { width: 100%; height: 100%; animation: rideBob 2.4s ease-in-out infinite alternate; }
@@ -2657,7 +2653,7 @@ const HTML = `<!DOCTYPE html>
   <div id="cityLights"></div>
   <header id="profileHero">
     <h1 id="heroTitle">我的跨年旋转木马</h1>
-    <div id="heroCountdown">🔒 1月1日零点一起拆开</div>
+    <div id="heroCountdown">距 2027 跨年 · 正在计算…</div>
     <div id="homeCreate">
       <button type="button" id="homeCreateClose" aria-label="关闭">✕</button>
       <div id="homeHint">写下你的名字，建一座自己的旋转木马</div>
