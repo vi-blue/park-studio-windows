@@ -290,8 +290,9 @@ h1{font-size:clamp(28px,8vw,39px);letter-spacing:3px;text-shadow:0 2px 10px #100
 .light,.star{position:absolute;display:block;background:#fff9ca;border-radius:100%;width:6px;height:6px;box-shadow:0 0 7px 4px #ffd45c,0 0 23px 12px #ff9b28;animation:pulse 1.5s infinite alternate}
 .star{font-size:32px;color:#fff5ae;text-shadow:0 0 12px gold;width:auto;height:auto;background:none;box-shadow:none;left:60%;top:12%}
 @keyframes pulse{to{opacity:.45;transform:scale(.7)}}
-.flake,.spark{position:absolute;border-radius:50%;width:5px;height:5px;background:white;animation:fall 6s linear infinite}
-@keyframes fall{from{top:-2%}to{top:102%;transform:translateX(25px)}}
+.spark{position:absolute;border-radius:50%;width:5px;height:5px;background:white;animation:fall 6s linear infinite}
+.flake{position:absolute;border-radius:50%;width:3px;height:3px;background:rgba(255,255,255,.45);animation:fall 11s linear infinite;pointer-events:none}
+@keyframes fall{from{top:-2%}to{top:102%;transform:translateX(12px)}}
 .spark{animation:burst .85s ease-out forwards;background:#ffdf74;box-shadow:0 0 6px #ffac44}
 @keyframes burst{to{transform:translate(var(--x),var(--y));opacity:0}}
 footer{position:relative;padding:0 17px calc(12px + env(safe-area-inset-bottom));background:#50121b}
@@ -507,7 +508,8 @@ function render(mode){
   const n=room.msgCount;$('count').textContent=n;
   $('fx').textContent='';
   if(n>=3)for(const [x,y] of [[11,22],[33,20],[54,18],[77,24],[23,40],[64,37],[86,43],[49,50],[32,61],[74,60]])dot('light',x,y).style.animationDelay=-x/10+'s';
-  if(n>=7)for(let i=0;i<38;i++)dot('flake',Math.random()*100,0).style.animationDelay=-Math.random()*6+'s';
+  for(let i=0;i<8;i++)dot('flake',Math.random()*100,0).style.animationDelay=-Math.random()*11+'s';
+  if(n>=7)for(let i=0;i<6;i++)dot('flake',Math.random()*100,0).style.animationDelay=-Math.random()*11+'s';
   if(n>=12)dot('star',60,12).textContent='★';
   $('hint').textContent=n>=12?'快挂满啦':n>=7?'挂了大半棵':n>=3?'树开始热闹了':'满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦';
   ornaments(mode);
