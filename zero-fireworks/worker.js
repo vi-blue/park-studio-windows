@@ -1,4 +1,5 @@
-// 零点烟花 v3.6 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// 零点烟花 v3.7 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// v3.7：跨年小窝可进入房间，固定室内场景，房主摆家具（沙发/抱枕/玩偶等 12 种），布置存服务器。
 // v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
 // v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
 // 「我的天空」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
@@ -12,6 +13,34 @@ const MAX_MESSAGES = 200;      // 我的天空留言上限
 const MAX_SQUARE = 500;        // 广场存储上限（防 KV 被撑爆）；接口只返回最新 10 条
 const SQUARE_SHOW = 10;        // 广场只展示最新 10 条，新留言挤掉最旧展示
 const NEST_STYLES = ['warm', 'pink', 'blue', 'green']; // 小窝灯光风格
+// 小窝家具白名单（固定槽位，每种最多摆一件）；color 为 0-3 换色档
+const FURNITURE_TYPES = ['sofa', 'pillow', 'doll', 'lamp', 'bookshelf', 'tree', 'table', 'catbed', 'curtain', 'chandelier', 'rug', 'fireplace'];
+const MAX_FURNITURE = 12; // 家具数量上限（白名单共 12 种）
+const DEFAULT_FURNITURE = [
+  { type: 'sofa', color: 0 },
+  { type: 'rug', color: 0 },
+  { type: 'fireplace', color: 0 }
+]; // 默认预摆沙发+地毯+壁炉，房间不空荡
+// 校验家具数组：非数组/超上限/含白名单外类型返回 null；同种只留第一件；color 归一到 0-3
+function normalizeFurniture(input) {
+  if (!Array.isArray(input) || input.length > MAX_FURNITURE) return null;
+  const seen = new Set();
+  const out = [];
+  for (const item of input) {
+    const type = item && typeof item === 'object' ? item.type : item;
+    if (!FURNITURE_TYPES.includes(type)) return null;
+    if (seen.has(type)) continue;
+    seen.add(type);
+    const color = item && Number.isInteger(item.color) && item.color >= 0 && item.color <= 3 ? item.color : 0;
+    out.push({ type, color });
+  }
+  return out;
+}
+// 对外布置：老房间没有 nestFurniture（或数据坏了）用默认布置
+function publicFurniture(room) {
+  const f = normalizeFurniture(room && room.nestFurniture);
+  return f ? f : DEFAULT_FURNITURE.map(x => ({ type: x.type, color: x.color }));
+}
 const MAX_PHOTO_BYTES = 200 * 1024; // 单张照片上限 200KB（前端先压缩）
 const MAX_PHOTOS_PER_ROOM = 50;     // 每片天空照片数上限，防 KV 被撑爆
 const TAGS = ['暴富金星', '浪漫粉樱', '晴空蔚蓝', '平安翡翠'];
@@ -139,6 +168,7 @@ async function getRoom(env, id, now) {
         await env.MESSAGES.put('door:' + room.doorCode, room.id);
       }
       if (!NEST_STYLES.includes(room.nestStyle)) { room.nestStyle = 'warm'; dirty = true; }
+      if (!normalizeFurniture(room.nestFurniture)) { room.nestFurniture = publicFurniture(room); dirty = true; }
       if (dirty) await env.MESSAGES.put('room:' + id, JSON.stringify(room));
     }
     return room;
@@ -196,10 +226,10 @@ async function handleApi(request, env, url) {
     if (hasBlocked(owner)) return json({ error: '昵称里有不能用的词，换一个' }, 400);
     const id = randId(8);
     const ownerCode = randOwnerCode();
-    const room = { id, owner, ownerCodeHash: await sha256(ownerCode), created: now, nestStyle: 'warm' };
+    const room = { id, owner, ownerCodeHash: await sha256(ownerCode), created: now, nestStyle: 'warm', nestFurniture: publicFurniture(null) };
     await assignDoorCode(env, room);
     await env.MESSAGES.put('room:' + id, JSON.stringify(room));
-    return json({ id, owner, ownerCode, doorCode: room.doorCode, nestStyle: room.nestStyle, unlockAt: unlock });
+    return json({ id, owner, ownerCode, doorCode: room.doorCode, nestStyle: room.nestStyle, nestFurniture: room.nestFurniture, unlockAt: unlock });
   }
 
   // GET /api/door/:code  按房门号串门（限频防枚举）
@@ -211,20 +241,29 @@ async function handleApi(request, env, url) {
     if (!roomId) return json({ error: '没找到这个房门号，再核对一下' }, 404);
     const room = await getRoom(env, roomId, now);
     if (!room || room.square) return json({ error: '没找到这个房门号，再核对一下' }, 404);
-    return json({ id: room.id, owner: room.owner, doorCode: room.doorCode, nestStyle: room.nestStyle || 'warm' });
+    return json({ id: room.id, owner: room.owner, doorCode: room.doorCode, nestStyle: room.nestStyle || 'warm', nestFurniture: publicFurniture(room) });
   }
 
-  // POST /api/rooms/:id/nest  改小窝风格（主人码校验）
+  // POST /api/rooms/:id/nest  布置小窝：改灯光风格和/或家具布置（主人码校验）
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'nest') {
     const room = await getRoom(env, parts[2], now);
     if (!room || room.square) return json({ error: '这片天空不存在' }, 404);
     const body = await readJson(request);
     const code = request.headers.get('x-owner-code') || body.code || '';
     if (!(await ownerCodeOk(room, code))) return json({ error: '只有天空主人能布置小窝' }, 403);
-    if (!NEST_STYLES.includes(body.style)) return json({ error: '没有这种小窝风格' }, 400);
-    room.nestStyle = body.style;
+    const hasStyle = body.style != null;
+    const hasFurniture = body.furniture != null;
+    if (!hasStyle && !hasFurniture) return json({ error: '没有要布置的东西' }, 400);
+    if (hasStyle && !NEST_STYLES.includes(body.style)) return json({ error: '没有这种小窝风格' }, 400);
+    let furniture = null;
+    if (hasFurniture) {
+      furniture = normalizeFurniture(body.furniture);
+      if (!furniture) return json({ error: '家具不对，再摆一次' }, 400);
+    }
+    if (hasStyle) room.nestStyle = body.style;
+    if (hasFurniture) room.nestFurniture = furniture;
     await env.MESSAGES.put('room:' + room.id, JSON.stringify(room));
-    return json({ ok: true, nestStyle: room.nestStyle, doorCode: room.doorCode });
+    return json({ ok: true, nestStyle: room.nestStyle, nestFurniture: publicFurniture(room), doorCode: room.doorCode });
   }
 
   // GET /api/rooms/:id  读天空/广场（所有留言零点前不返回内容；广场只给最新 10 条）
@@ -237,7 +276,7 @@ async function handleApi(request, env, url) {
     const messages = shown.map(m => pubMessage(m, unlocked, !!room.square));
     const count = messages.length;
     const nextMilestone = [3, 7, 12].find(t => count < t) || null;
-    return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, totalCount: all.length, doorCode: room.square ? null : (room.doorCode || null), nestStyle: room.square ? null : (room.nestStyle || 'warm'), nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
+    return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, totalCount: all.length, doorCode: room.square ? null : (room.doorCode || null), nestStyle: room.square ? null : (room.nestStyle || 'warm'), nestFurniture: room.square ? null : publicFurniture(room), nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
   }
 
   // POST /api/rooms/:id/messages  留言（我的天空与广场一律封存到零点，不公开）
@@ -966,6 +1005,44 @@ const HTML = `<!DOCTYPE html>
     #visitBtn { padding: 10px 18px; font-size: 15px; font-weight: 700; border-radius: 12px; }
     #savePosterBtn { width: 100%; padding: 18px; font-size: 20px; font-weight: 800; border-radius: 16px; }
     .poster-hint { text-align: center; font-size: 14px; color: #fde68a; margin: 4px 0 10px; }
+    /* ===== v3.7：可进入的小窝房间 / 家具 ===== */
+    #enterNestBtn { width: 100%; padding: 13px; font-size: 17px; font-weight: 800;
+      border-radius: 14px; }
+    #nestSvg { cursor: pointer; }
+    #nestRoom { position: fixed; inset: 0; z-index: 16; display: none;
+      flex-direction: column; align-items: center;
+      background: linear-gradient(180deg, #141b3d 0%, #1d2148 55%, #2a2140 100%);
+      padding: 14px 12px calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; }
+    #nestRoom.open { display: flex; }
+    #nestRoomTitle { font-size: 21px; font-weight: 800; margin: 2px 0 2px; text-align: center; }
+    #nestRoomHint { font-size: 13px; color: #fde68a; min-height: 18px; text-align: center; }
+    #roomScene { width: min(430px, 96vw); height: auto; display: block; margin: 4px auto 0;
+      border-radius: 18px; box-shadow: 0 14px 40px rgba(0,0,0,0.45); }
+    #roomScene .furniture { cursor: pointer; transform-box: fill-box; transform-origin: 50% 90%; }
+    #roomScene .furn-bounce { animation: furnBounce 0.55s ease; }
+    #roomScene .furn-sway { animation: furnSway 0.8s ease; }
+    @keyframes furnBounce { 0%{transform:translateY(0) scale(1,1);} 35%{transform:translateY(-7px) scale(1.03,0.96);} 65%{transform:translateY(2px) scale(0.98,1.03);} 100%{transform:translateY(0) scale(1,1);} }
+    @keyframes furnSway { 0%{transform:rotate(0);} 25%{transform:rotate(-7deg);} 55%{transform:rotate(6deg);} 80%{transform:rotate(-3deg);} 100%{transform:rotate(0);} }
+    #roomScene .flame { transform-box: fill-box; transform-origin: 50% 100%;
+      animation: flameFlicker 0.9s ease-in-out infinite alternate; }
+    @keyframes flameFlicker { from{transform:scale(1,0.92);} to{transform:scale(1.06,1.1);} }
+    #roomScene .win-fw { animation: winFw 2.6s ease-in-out infinite alternate; }
+    @keyframes winFw { from{opacity:0.45;} to{opacity:1;} }
+    #nestRoomBtns { width: min(430px, 96vw); display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+    #nestRoomBtns button { padding: 16px; font-size: 18px; font-weight: 800; border-radius: 15px; }
+    #nestRoomBtns .row2 { display: flex; gap: 9px; }
+    #nestRoomBtns .row2 button { flex: 1; padding: 13px; font-size: 16px; }
+    #furnitureBar { width: min(430px, 96vw); display: none; margin-top: 10px; padding: 12px;
+      border-radius: 16px; background: rgba(10,16,36,0.72); border: 1px solid var(--border); }
+    #furnitureBar.open { display: block; }
+    #furnitureBar .bar-title { font-size: 14px; color: #fde68a; margin-bottom: 9px; text-align: center; }
+    #furnitureGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    #furnitureGrid button { padding: 10px 2px 8px; font-size: 13px; border-radius: 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    #furnitureGrid button .fic { font-size: 23px; line-height: 1.1; }
+    #furnitureGrid button.on { border-color: var(--gold); color: #fde68a;
+      background: rgba(251,191,36,0.16); }
+
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -1021,6 +1098,7 @@ const HTML = `<!DOCTYPE html>
         <ellipse cx="110" cy="112" rx="96" ry="7" fill="rgba(226,232,240,0.85)"></ellipse>
       </svg>
       <div id="nestInfo"><span id="nestTitle">跨年小窝</span><span id="doorPlate">房门号 ------</span></div>
+      <button type="button" id="enterNestBtn" class="primary">进小窝看看</button>
       <div id="nestStyles">
         <button type="button" data-style="warm">暖黄灯</button>
         <button type="button" data-style="pink">粉色灯</button>
@@ -1037,6 +1115,23 @@ const HTML = `<!DOCTYPE html>
       <button id="inviteBtn" class="sub-action">邀请朋友</button>
       <button id="whoBtn" class="sub-action" style="display:none;">看谁来过</button>
       <button id="posterSmall">复制邀请链接</button>
+    </div>
+  </div>
+
+  <div id="nestRoom">
+    <div id="nestRoomTitle">跨年小窝</div>
+    <div id="nestRoomHint"></div>
+    <svg id="roomScene" viewBox="0 0 400 520" aria-label="小窝房间"></svg>
+    <div id="nestRoomBtns">
+      <button type="button" id="roomGiveBtn" class="primary main-action">给 TA 留一句话</button>
+      <div class="row2">
+        <button type="button" id="decorateBtn" class="sub-action" style="display:none;">布置小窝</button>
+        <button type="button" id="roomBackBtn" class="sub-action">回天空</button>
+      </div>
+    </div>
+    <div id="furnitureBar">
+      <div class="bar-title">点一下摆上，再点一下收起；点房间里的家具能换颜色</div>
+      <div id="furnitureGrid"></div>
     </div>
   </div>
 
@@ -1178,6 +1273,7 @@ const HTML = `<!DOCTYPE html>
   let roomCount = 0;
   let roomDoorCode = '';
   let roomNestStyle = 'warm';
+  let roomNestFurniture = [{ type: 'sofa', color: 0 }, { type: 'rug', color: 0 }, { type: 'fireplace', color: 0 }]; // 默认预摆沙发+地毯+壁炉
   let viewMode = currentRoom ? 'room' : 'home'; // home=建我的天空 room=天空主页 square=广场（次要入口）
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
@@ -1231,6 +1327,7 @@ const HTML = `<!DOCTYPE html>
       roomOwnerName = d.owner || '';
       roomDoorCode = d.doorCode || '';
       roomNestStyle = d.nestStyle || 'warm';
+      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
       roomCount = (d.count != null ? d.count : (d.messages || []).length);
       serverUnlocked = !!d.unlocked;
       wishesCache = (d.messages || []).map(m => ({
@@ -1361,6 +1458,8 @@ const HTML = `<!DOCTYPE html>
       whoBtn.style.display = 'none';
     }
     renderNest(owner);
+    if (viewMode !== 'room') closeNestRoom();
+    else if (document.getElementById('nestRoom').classList.contains('open')) renderNestRoom();
     document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
     document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
     document.body.classList.toggle('ms-bigfw', viewMode === 'room' && roomCount >= 12);
@@ -1787,6 +1886,7 @@ const HTML = `<!DOCTYPE html>
     currentRoom = d.id; viewMode = 'room';
     roomDoorCode = d.doorCode || '';
     roomNestStyle = d.nestStyle || 'warm';
+    if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
     lsSet('ny_owner_code_' + d.id, d.ownerCode);
     lsSet('ny_last_room', d.id);
     safeReplaceState('?room=' + encodeURIComponent(d.id));
@@ -2007,7 +2107,7 @@ const HTML = `<!DOCTYPE html>
   let lastTapFw = 0;
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
-    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError, #nest, #bottomPanel')) return;
+    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError, #nest, #nestRoom, #bottomPanel')) return;
     const nowMs = performance.now();
     if (nowMs - lastTapFw < 160 || particles.length > 420) return; // 轻量限流，不卡
     lastTapFw = nowMs;
@@ -2647,6 +2747,7 @@ const HTML = `<!DOCTYPE html>
       currentRoom = d.id; viewMode = 'room';
       roomDoorCode = d.doorCode || code;
       roomNestStyle = d.nestStyle || 'warm';
+      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
       document.body.classList.remove('composer-open', 'who-open');
       safeReplaceState('?room=' + encodeURIComponent(d.id));
       input.value = '';
@@ -2675,6 +2776,229 @@ const HTML = `<!DOCTYPE html>
       } catch (err) { showToast(err.message); }
     };
   });
+
+
+  // ===== v3.7 可进入的小窝房间：固定室内场景 + 家具布置（存服务器，访客看同一布置）=====
+  const FURNITURE_CATALOG = [
+    { type: 'sofa', name: '沙发', icon: '🛋️', phrase: '沙发软软的，坐下等零点' },
+    { type: 'pillow', name: '抱枕', icon: '🧸', phrase: '抱枕抱起来暖乎乎' },
+    { type: 'doll', name: '玩偶', icon: '🐻', phrase: '小熊陪你一起跨年' },
+    { type: 'lamp', name: '台灯', icon: '🪔', phrase: '台灯亮着，心里也亮' },
+    { type: 'bookshelf', name: '书架', icon: '📚', phrase: '书架上都是今年的故事' },
+    { type: 'tree', name: '小松树', icon: '🎄', phrase: '小松树挂满了愿望' },
+    { type: 'table', name: '茶几', icon: '🍵', phrase: '茶几上备好了热茶' },
+    { type: 'catbed', name: '猫窝', icon: '🐱', phrase: '小猫睡得正香' },
+    { type: 'curtain', name: '窗帘', icon: '🪟', phrase: '窗外烟花正好看' },
+    { type: 'chandelier', name: '吊灯', icon: '💡', phrase: '吊灯一亮，屋里就暖了' },
+    { type: 'rug', name: '地毯', icon: '🧶', phrase: '地毯软软的，光脚也不冷' },
+    { type: 'fireplace', name: '壁炉', icon: '🔥', phrase: '壁炉烧得旺旺的' }
+  ];
+  const FURNITURE_ORDER = ['rug', 'curtain', 'chandelier', 'bookshelf', 'tree', 'fireplace', 'lamp', 'sofa', 'pillow', 'doll', 'table', 'catbed'];
+  const FURNITURE_COLORS = {
+    sofa: [['#e2725b', '#c4533d'], ['#5b8dd9', '#3f6db3'], ['#7fb069', '#5d8a4c'], ['#b388d9', '#9368bd']],
+    pillow: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#7fd1c0', '#57b3a1'], ['#f28b82', '#d96a61']],
+    doll: [['#c68b59', '#a9713f'], ['#e8b4b8', '#cf8f97'], ['#a8c3a0', '#87a37f'], ['#9db8dd', '#7c9ac4']],
+    lamp: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#b5e48c', '#93c96b']],
+    bookshelf: [['#8a5a3b', '#6f452a'], ['#6b7f9e', '#526684'], ['#7d6b91', '#625273'], ['#5f7a61', '#495f4b']],
+    tree: [['#2e7d52', '#f6c453'], ['#2b6cb0', '#f6c453'], ['#9b5de5', '#f15bb5'], ['#c98a2d', '#e2725b']],
+    table: [['#a9713f', '#8a5a3b'], ['#7c9ac4', '#5f7fa8'], ['#c98a9b', '#ab7a84'], ['#87a37f', '#6b8563']],
+    catbed: [['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#f6c453', '#e0a83a'], ['#b5e48c', '#93c96b']],
+    curtain: [['#b84a5e', '#99384c'], ['#5b8dd9', '#3f6db3'], ['#7fb069', '#5d8a4c'], ['#e0a83a', '#c48f2a']],
+    chandelier: [['#f6c453', '#e0a83a'], ['#f49ac1', '#e077a8'], ['#8ecae6', '#64a8c9'], ['#e8e3d9', '#c9c2b2']],
+    rug: [['#b84a5e', '#f2d5a0'], ['#3f6db3', '#cfe3f7'], ['#5d8a4c', '#e3f0d8'], ['#9368bd', '#e6dcf5']],
+    fireplace: [['#9c4a3c', '#7c382c'], ['#7d6b91', '#625273'], ['#6b7f9e', '#526684'], ['#8a5a3b', '#6f452a']]
+  };
+  let lampOn = true;
+  function furnitureItem(type) {
+    for (let i = 0; i < roomNestFurniture.length; i++) {
+      if (roomNestFurniture[i].type === type) return roomNestFurniture[i];
+    }
+    return null;
+  }
+  function furnColors(type, color) {
+    const arr = FURNITURE_COLORS[type] || FURNITURE_COLORS.sofa;
+    return arr[((color || 0) % 4 + 4) % 4];
+  }
+  // 每种家具的手绘萌系 SVG（固定槽位坐标，viewBox 400x520）
+  function drawFurniture(type, color) {
+    const c = furnColors(type, color);
+    const main = c[0], dark = c[1];
+    if (type === 'rug') return '<ellipse cx="200" cy="482" rx="152" ry="34" fill="' + main + '"/><ellipse cx="200" cy="482" rx="118" ry="24" fill="none" stroke="' + dark + '" stroke-width="5" stroke-dasharray="10 7"/><ellipse cx="200" cy="482" rx="66" ry="13" fill="' + dark + '" opacity="0.55"/>';
+    if (type === 'curtain') return '<rect x="126" y="34" width="148" height="9" rx="4" fill="#8a5a3b"/><path d="M130 42 q16 70 4 148 l34 0 q-10 -76 -4 -148 z" fill="' + main + '"/><path d="M270 42 q-16 70 -4 148 l-34 0 q10 -76 4 -148 z" fill="' + main + '"/><path d="M146 48 q6 66 0 134 M254 48 q-6 66 0 134" stroke="' + dark + '" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="126" cy="38" r="7" fill="#f6c453"/><circle cx="274" cy="38" r="7" fill="#f6c453"/>';
+    if (type === 'chandelier') return '<line x1="200" y1="0" x2="200" y2="30" stroke="#8a5a3b" stroke-width="4"/><circle cx="200" cy="58" r="34" fill="' + main + '" opacity="0.22"/><path d="M164 62 q36 26 72 0 l-8 -20 q-28 14 -56 0 z" fill="' + main + '"/><circle cx="172" cy="50" r="7" fill="#fff3c4"/><circle cx="200" cy="42" r="8" fill="#fff3c4"/><circle cx="228" cy="50" r="7" fill="#fff3c4"/><circle cx="200" cy="76" r="6" fill="' + dark + '"/>';
+    if (type === 'bookshelf') return '<rect x="10" y="196" width="70" height="166" rx="7" fill="' + main + '"/><rect x="18" y="206" width="54" height="146" fill="' + dark + '"/><rect x="18" y="252" width="54" height="6" fill="' + main + '"/><rect x="18" y="302" width="54" height="6" fill="' + main + '"/>' +
+      '<rect x="22" y="222" width="9" height="30" fill="#e2725b"/><rect x="33" y="218" width="9" height="34" fill="#f6c453"/><rect x="44" y="224" width="9" height="28" fill="#5b8dd9"/><rect x="55" y="220" width="9" height="32" fill="#7fb069"/>' +
+      '<rect x="22" y="272" width="9" height="30" fill="#b388d9"/><rect x="33" y="268" width="9" height="34" fill="#f49ac1"/><rect x="44" y="274" width="9" height="28" fill="#8ecae6"/><circle cx="62" cy="288" r="8" fill="#f6c453"/>' +
+      '<rect x="24" y="322" width="20" height="14" rx="3" fill="#e2725b"/><path d="M34 322 q-10 -16 -18 -18 M34 322 q0 -18 6 -24 M34 322 q12 -14 20 -14" stroke="#7fb069" stroke-width="4" fill="none" stroke-linecap="round"/>';
+    if (type === 'tree') return '<rect x="282" y="348" width="16" height="24" fill="#8a5a3b"/><path d="M290 168 L326 262 L254 262 Z" fill="' + main + '"/><path d="M290 214 L334 322 L246 322 Z" fill="' + main + '" opacity="0.92"/><path d="M290 262 L340 366 L240 366 Z" fill="' + main + '" opacity="0.85"/>' +
+      '<circle cx="290" cy="160" r="9" fill="' + dark + '"/><circle cx="272" cy="238" r="6" fill="#f15bb5"/><circle cx="308" cy="252" r="6" fill="#f6c453"/><circle cx="262" cy="300" r="6" fill="#8ecae6"/><circle cx="318" cy="308" r="6" fill="#e2725b"/><circle cx="290" cy="332" r="6" fill="' + dark + '"/><circle cx="268" cy="348" r="5" fill="#f49ac1"/><circle cx="314" cy="350" r="5" fill="#b5e48c"/>';
+    if (type === 'fireplace') return '<rect x="318" y="276" width="76" height="112" rx="8" fill="' + main + '"/><rect x="310" y="266" width="92" height="14" rx="6" fill="' + dark + '"/><path d="M330 388 v-52 a26 26 0 0 1 52 0 v52 z" fill="#2b1a12"/><rect x="338" y="368" width="36" height="9" rx="4" fill="#8a5a3b" transform="rotate(-8 356 372)"/><rect x="338" y="374" width="36" height="9" rx="4" fill="#6f452a" transform="rotate(7 356 378)"/>' +
+      '<path class="flame" d="M356 322 q16 24 8 44 q-4 10 -8 12 q-4 -2 -8 -12 q-8 -20 8 -44z" fill="#f59e0b"/><path class="flame" d="M356 342 q9 14 4 26 q-2 6 -4 7 q-2 -1 -4 -7 q-5 -12 4 -26z" fill="#fde68a"/>' +
+      '<path d="M330 282 v16 q0 8 8 8 q8 0 8 -8 v-16z" fill="#e2725b"/><path d="M366 282 v16 q0 8 8 8 q8 0 8 -8 v-16z" fill="#7fb069"/>';
+    if (type === 'lamp') return (lampOn ? '<circle cx="92" cy="318" r="42" fill="' + main + '" opacity="0.28"/>' : '') +
+      '<line x1="92" y1="330" x2="92" y2="404" stroke="#5b4632" stroke-width="6" stroke-linecap="round"/><ellipse cx="92" cy="408" rx="20" ry="6" fill="#5b4632"/>' +
+      '<path d="M70 332 L82 292 h20 l12 40 z" fill="' + (lampOn ? main : dark) + '"/><circle cx="92" cy="326" r="7" fill="' + (lampOn ? '#fff3c4' : '#9aa3ad') + '"/>';
+    if (type === 'sofa') return '<rect x="104" y="338" width="176" height="76" rx="22" fill="' + main + '"/><rect x="92" y="366" width="38" height="62" rx="16" fill="' + dark + '"/><rect x="254" y="366" width="38" height="62" rx="16" fill="' + dark + '"/><rect x="122" y="392" width="66" height="34" rx="13" fill="' + dark + '" opacity="0.75"/><rect x="196" y="392" width="66" height="34" rx="13" fill="' + dark + '" opacity="0.75"/><line x1="192" y1="344" x2="192" y2="392" stroke="' + dark + '" stroke-width="5" stroke-linecap="round"/><rect x="116" y="428" width="12" height="16" fill="#5b4632"/><rect x="256" y="428" width="12" height="16" fill="#5b4632"/>';
+    if (type === 'pillow') return '<rect x="132" y="368" width="46" height="46" rx="14" fill="' + main + '" transform="rotate(-9 155 391)"/><path d="M155 380 l4 9 10 1 -7 7 2 10 -9 -5 -9 5 2 -10 -7 -7 10 -1z" fill="#fff8ec"/>';
+    if (type === 'doll') return '<circle cx="228" cy="352" r="11" fill="' + main + '"/><circle cx="258" cy="352" r="11" fill="' + main + '"/><circle cx="228" cy="352" r="5" fill="' + dark + '"/><circle cx="258" cy="352" r="5" fill="' + dark + '"/><circle cx="243" cy="370" r="22" fill="' + main + '"/><ellipse cx="243" cy="402" rx="20" ry="18" fill="' + main + '"/><ellipse cx="243" cy="404" rx="11" ry="10" fill="#fff3e0"/><circle cx="235" cy="368" r="3" fill="#33241a"/><circle cx="251" cy="368" r="3" fill="#33241a"/><ellipse cx="243" cy="376" rx="6" ry="4.5" fill="#fff3e0"/><circle cx="243" cy="374" r="2.4" fill="#33241a"/><circle cx="228" cy="378" r="4" fill="#f49ac1" opacity="0.8"/><circle cx="258" cy="378" r="4" fill="#f49ac1" opacity="0.8"/>';
+    if (type === 'table') return '<ellipse cx="192" cy="452" rx="58" ry="15" fill="' + main + '"/><rect x="150" y="452" width="9" height="30" fill="' + dark + '"/><rect x="225" y="452" width="9" height="30" fill="' + dark + '"/><rect x="168" y="428" width="24" height="17" rx="5" fill="#fff8ec"/><path d="M192 432 q13 2 0 10" stroke="#fff8ec" stroke-width="4" fill="none"/><path d="M174 420 q3 -7 0 -12 M184 420 q3 -7 0 -12" stroke="#cbd5e1" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="216" cy="438" r="9" fill="#e2725b"/><path d="M216 430 q2 -7 8 -8" stroke="#7fb069" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    if (type === 'catbed') return '<ellipse cx="322" cy="468" rx="46" ry="20" fill="' + main + '"/><ellipse cx="322" cy="460" rx="36" ry="15" fill="' + dark + '"/><ellipse cx="322" cy="456" rx="24" ry="12" fill="#f2e3d5"/><circle cx="304" cy="448" r="11" fill="#f2e3d5"/><path d="M296 442 l-3 -9 9 5 M310 440 l4 -8 5 9" fill="#f2e3d5"/><path d="M299 449 q3 3 6 0 M308 449 q3 3 6 0" stroke="#8a6d55" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M344 458 q16 -4 14 -16" stroke="#e8cdb2" stroke-width="7" fill="none" stroke-linecap="round"/>';
+    return '';
+  }
+  function roomSceneSvg() {
+    const lightMap = { warm: '#fbbf24', pink: '#f472b6', blue: '#38bdf8', green: '#34d399' };
+    const glow = lightMap[roomNestStyle] || '#fbbf24';
+    let out = '<defs><linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a3f66"/><stop offset="1" stop-color="#3a3157"/></linearGradient>' +
+      '<linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9c6a42"/><stop offset="1" stop-color="#7c4f2e"/></linearGradient></defs>';
+    // 墙面 + 木地板（固定画面）
+    out += '<rect x="0" y="0" width="400" height="356" fill="url(#wallGrad)"/>';
+    out += '<polygon points="0,356 400,356 400,520 0,520" fill="url(#floorGrad)"/>';
+    out += '<path d="M0 392 H400 M0 432 H400 M0 476 H400" stroke="rgba(0,0,0,0.16)" stroke-width="4"/>';
+    out += '<path d="M70 356 L40 520 M150 356 L140 520 M240 356 L252 520 M330 356 L362 520" stroke="rgba(0,0,0,0.12)" stroke-width="4"/>';
+    out += '<rect x="0" y="346" width="400" height="12" fill="#2e2748"/>';
+    // 窗户：窗外星空烟花
+    out += '<rect x="138" y="40" width="124" height="156" rx="12" fill="#f5e6c8"/><rect x="146" y="48" width="108" height="140" rx="8" fill="#101c44"/>';
+    out += '<circle cx="166" cy="70" r="2.4" fill="#fff"/><circle cx="196" cy="60" r="2" fill="#fff"/><circle cx="238" cy="76" r="2.4" fill="#fff"/><circle cx="220" cy="150" r="2" fill="#fff"/><circle cx="162" cy="140" r="2" fill="#fff"/>';
+    out += '<circle cx="232" cy="66" r="13" fill="#f8ecd0"/><circle cx="227" cy="62" r="11" fill="#101c44" opacity="0.35"/>';
+    out += '<g class="win-fw" stroke="#f472b6" stroke-width="3" stroke-linecap="round"><path d="M176 104 v-18 M176 104 l13 -13 M176 104 h18 M176 104 l13 13 M176 104 v18 M176 104 l-13 13 M176 104 h-18 M176 104 l-13 -13"/></g>';
+    out += '<g class="win-fw" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"><path d="M224 132 v-14 M224 132 l10 -10 M224 132 h14 M224 132 l10 10 M224 132 v14 M224 132 l-10 10 M224 132 h-14 M224 132 l-10 -10"/></g>';
+    out += '<path d="M146 176 q28 -16 54 0 q26 -16 54 0 v12 h-108z" fill="#e8eef7"/>';
+    out += '<line x1="200" y1="48" x2="200" y2="188" stroke="#f5e6c8" stroke-width="6"/><line x1="146" y1="118" x2="254" y2="118" stroke="#f5e6c8" stroke-width="6"/>';
+    out += '<rect x="130" y="194" width="140" height="10" rx="5" fill="#e8d5ae"/>';
+    // 墙上挂画
+    out += '<rect x="26" y="54" width="76" height="94" rx="8" fill="#8a5a3b"/><rect x="34" y="62" width="60" height="78" fill="#16224f"/>';
+    out += '<g stroke="#f6c453" stroke-width="3" stroke-linecap="round"><path d="M64 92 v-14 M64 92 l10 -10 M64 92 h14 M64 92 l-10 -10 M64 92 h-14"/></g><path d="M40 140 l16 -18 12 12 10 -9 12 15z" fill="#2e7d52"/><circle cx="82" cy="76" r="6" fill="#f8ecd0"/>';
+    // 时钟指向零点
+    out += '<circle cx="334" cy="84" r="32" fill="#fff8ec"/><circle cx="334" cy="84" r="32" fill="none" stroke="#8a5a3b" stroke-width="6"/>';
+    out += '<circle cx="334" cy="60" r="3" fill="#b84a5e"/><circle cx="358" cy="84" r="3" fill="#c9b896"/><circle cx="334" cy="108" r="3" fill="#c9b896"/><circle cx="310" cy="84" r="3" fill="#c9b896"/>';
+    out += '<line x1="334" y1="84" x2="334" y2="62" stroke="#33241a" stroke-width="5" stroke-linecap="round"/><line x1="334" y1="84" x2="340" y2="66" stroke="#b84a5e" stroke-width="4" stroke-linecap="round"/><circle cx="334" cy="84" r="4" fill="#33241a"/>';
+    // 彩灯串 + 暖光
+    out += '<path d="M0 18 Q100 52 200 26 Q300 52 400 18" stroke="rgba(255,255,255,0.35)" stroke-width="2" fill="none"/>';
+    const bulbCols = ['#fbbf24', '#f472b6', '#38bdf8', '#34d399', '#f6c453', '#f49ac1', '#8ecae6', '#b5e48c'];
+    for (let i = 0; i < 8; i++) {
+      const bx = 28 + i * 49, by = 30 + Math.sin(i * 1.4) * 9;
+      out += '<circle cx="' + bx + '" cy="' + by + '" r="5" fill="' + bulbCols[i] + '"/>';
+    }
+    out += '<ellipse cx="200" cy="240" rx="190" ry="170" fill="' + glow + '" opacity="0.07"/>';
+    // 家具（固定槽位，按层级顺序画）
+    FURNITURE_ORDER.forEach(function (type) {
+      const item = furnitureItem(type);
+      if (item) out += '<g class="furniture" data-type="' + type + '">' + drawFurniture(type, item.color) + '</g>';
+    });
+    return out;
+  }
+  function renderNestRoom() {
+    const owner = isCurrentUserOwner();
+    document.getElementById('nestRoomTitle').textContent =
+      owner ? '我的跨年小窝' : (roomOwnerName || 'TA') + ' 的跨年小窝';
+    document.getElementById('nestRoomHint').textContent = owner
+      ? '点布置小窝，给房间添家具'
+      : '串门进来啦，点家具看看，零点一起拆留言';
+    document.getElementById('roomScene').innerHTML = roomSceneSvg();
+    document.getElementById('decorateBtn').style.display = owner ? '' : 'none';
+    if (!owner) document.getElementById('furnitureBar').classList.remove('open');
+    document.getElementById('roomGiveBtn').textContent = owner
+      ? '我也留一句话' : '给 ' + (roomOwnerName || 'TA') + ' 留一句话';
+    document.querySelectorAll('#furnitureGrid button').forEach(function (b) {
+      b.classList.toggle('on', !!furnitureItem(b.dataset.type));
+    });
+    document.querySelectorAll('#roomScene .furniture').forEach(function (g) {
+      g.addEventListener('click', function () { onFurnitureTap(g); });
+    });
+  }
+  function openNestRoom() {
+    if (viewMode !== 'room' || !currentRoom) { showToast('先建好天空，就能进小窝了'); return; }
+    document.getElementById('nestRoom').classList.add('open');
+    renderNestRoom();
+    feedback('tap');
+  }
+  function closeNestRoom() {
+    const el = document.getElementById('nestRoom');
+    if (el) el.classList.remove('open');
+    const bar = document.getElementById('furnitureBar');
+    if (bar) bar.classList.remove('open');
+  }
+  async function saveFurniture(next, okMsg) {
+    const prev = roomNestFurniture;
+    roomNestFurniture = next;
+    renderNestRoom();
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/nest', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-owner-code': storedOwnerCode() || '' },
+        body: JSON.stringify({ furniture: next })
+      });
+      if (Array.isArray(d.nestFurniture)) roomNestFurniture = d.nestFurniture;
+      renderNestRoom();
+      if (okMsg) showToast(okMsg);
+    } catch (err) {
+      roomNestFurniture = prev;
+      renderNestRoom();
+      showToast(err.message || '没摆上，再试一次');
+    }
+  }
+  function toggleFurniture(type) {
+    if (!isCurrentUserOwner()) { showToast('只有天空主人能布置小窝'); return; }
+    const cat = FURNITURE_CATALOG.filter(function (x) { return x.type === type; })[0];
+    let next;
+    if (furnitureItem(type)) {
+      next = roomNestFurniture.filter(function (x) { return x.type !== type; });
+      saveFurniture(next, (cat ? cat.name : '家具') + '收起来了');
+    } else {
+      next = roomNestFurniture.concat([{ type: type, color: 0 }]);
+      saveFurniture(next, (cat ? cat.name : '家具') + '摆好了');
+      feedback('celebrate');
+    }
+  }
+  function onFurnitureTap(g) {
+    const type = g.dataset.type;
+    const cat = FURNITURE_CATALOG.filter(function (x) { return x.type === type; })[0];
+    const anim = (type === 'doll' || type === 'tree' || type === 'curtain') ? 'furn-sway' : 'furn-bounce';
+    g.classList.remove('furn-bounce', 'furn-sway');
+    void g.getBoundingClientRect();
+    g.classList.add(anim);
+    if (type === 'lamp') {
+      lampOn = !lampOn;
+      feedback('tap');
+      showToast(lampOn ? '台灯亮了' : '台灯关了，看窗外烟花');
+      renderNestRoom();
+      return;
+    }
+    if (type === 'fireplace') { feedback('celebrate'); showToast(cat ? cat.phrase : ''); return; }
+    feedback('tap');
+    if (isCurrentUserOwner()) {
+      // 房主点已摆家具循环换颜色，保存到服务器
+      const next = roomNestFurniture.map(function (x) {
+        return x.type === type ? { type: x.type, color: ((x.color || 0) + 1) % 4 } : x;
+      });
+      saveFurniture(next, (cat ? cat.name : '家具') + '换了个颜色');
+    } else if (cat) {
+      showToast(cat.phrase);
+    }
+  }
+  // 家具栏：12 种家具一键摆上/收起
+  (function buildFurnitureBar() {
+    const grid = document.getElementById('furnitureGrid');
+    FURNITURE_CATALOG.forEach(function (cat) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.type = cat.type;
+      b.innerHTML = '<span class="fic">' + cat.icon + '</span>' + cat.name;
+      b.onclick = function () { toggleFurniture(cat.type); };
+      grid.appendChild(b);
+    });
+  })();
+  document.getElementById('enterNestBtn').onclick = openNestRoom;
+  document.getElementById('nestSvg').addEventListener('click', openNestRoom);
+  document.getElementById('roomBackBtn').onclick = function () { closeNestRoom(); feedback('tap'); };
+  document.getElementById('decorateBtn').onclick = function () {
+    document.getElementById('furnitureBar').classList.toggle('open');
+    feedback('tap');
+  };
+  document.getElementById('roomGiveBtn').onclick = function () {
+    closeNestRoom();
+    document.getElementById('giveBtn').click();
+  };
 
   const cdEl = document.getElementById('countdown');
   function tickCountdown() {
