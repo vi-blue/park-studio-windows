@@ -1,15 +1,15 @@
-// 零点烟花 v3.7 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// 零点旋转木马 v3.9 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
 // v3.7：跨年小窝可进入房间，固定室内场景，房主摆家具（沙发/抱枕/玩偶等 12 种），布置存服务器。
 // v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
 // v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
-// 「我的天空」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
+// 「我的旋转木马」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
 // 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
 // 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
 
 const DEFAULT_UNLOCK = '2026-12-31T16:00:00.000Z'; // 北京时间 2027-01-01 00:00
 const SQUARE_ID = 'square';
-const MAX_MESSAGES = 200;      // 我的天空留言上限
+const MAX_MESSAGES = 200;      // 我的旋转木马留言上限
 const MAX_SQUARE = 500;        // 广场存储上限（防 KV 被撑爆）；接口只返回最新 10 条
 const SQUARE_SHOW = 10;        // 广场只展示最新 10 条，新留言挤掉最旧展示
 const NEST_STYLES = ['warm', 'pink', 'blue', 'green']; // 小窝灯光风格
@@ -42,7 +42,7 @@ function publicFurniture(room) {
   return f ? f : DEFAULT_FURNITURE.map(x => ({ type: x.type, color: x.color }));
 }
 const MAX_PHOTO_BYTES = 200 * 1024; // 单张照片上限 200KB（前端先压缩）
-const MAX_PHOTOS_PER_ROOM = 50;     // 每片天空照片数上限，防 KV 被撑爆
+const MAX_PHOTOS_PER_ROOM = 50;     // 每座旋转木马照片数上限，防 KV 被撑爆
 const TAGS = ['暴富金星', '浪漫粉樱', '晴空蔚蓝', '平安翡翠'];
 const BLOCKED = ['刷单', '赌博', '博彩', '色情', '裸聊', '代开发票', '办证', '网贷', '兼职日结', '加我微信', '加微信赚钱', 'http://', 'https://', 'www.'];
 const SQUARE_SEED = [
@@ -218,7 +218,7 @@ async function handleApi(request, env, url) {
 
   if (url.pathname === '/api/health') return json({ ok: true, now, unlockAt: unlock, unlocked });
 
-  // POST /api/rooms  建我的天空（主人码服务端生成只存哈希；同时生成房门号与小窝）
+  // POST /api/rooms  建我的旋转木马（主人码服务端生成只存哈希；同时生成房门号与小窝）
   if (request.method === 'POST' && url.pathname === '/api/rooms') {
     if (!(await rateLimit(env, request, 'room', 20))) return json({ error: '建得太频繁了，稍后再试' }, 429);
     const body = await readJson(request);
@@ -247,10 +247,10 @@ async function handleApi(request, env, url) {
   // POST /api/rooms/:id/nest  布置小窝：改灯光风格和/或家具布置（主人码校验）
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'nest') {
     const room = await getRoom(env, parts[2], now);
-    if (!room || room.square) return json({ error: '这片天空不存在' }, 404);
+    if (!room || room.square) return json({ error: '这座旋转木马不存在' }, 404);
     const body = await readJson(request);
     const code = request.headers.get('x-owner-code') || body.code || '';
-    if (!(await ownerCodeOk(room, code))) return json({ error: '只有天空主人能布置小窝' }, 403);
+    if (!(await ownerCodeOk(room, code))) return json({ error: '只有旋转木马主人能布置小窝' }, 403);
     const hasStyle = body.style != null;
     const hasFurniture = body.furniture != null;
     if (!hasStyle && !hasFurniture) return json({ error: '没有要布置的东西' }, 400);
@@ -266,10 +266,10 @@ async function handleApi(request, env, url) {
     return json({ ok: true, nestStyle: room.nestStyle, nestFurniture: publicFurniture(room), doorCode: room.doorCode });
   }
 
-  // GET /api/rooms/:id  读天空/广场（所有留言零点前不返回内容；广场只给最新 10 条）
+  // GET /api/rooms/:id  读旋转木马/广场（所有留言零点前不返回内容；广场只给最新 10 条）
   if (request.method === 'GET' && parts.length === 3 && parts[1] === 'rooms') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片天空不存在，链接可能抄错了' }, 404);
+    if (!room) return json({ error: '这座旋转木马不存在，链接可能抄错了' }, 404);
     const all = await listMessages(env, room.id); // 新的在前
     // 广场只保留展示最新 10 条：数据可保留在 KV，接口只给 10 条，新留言挤掉最旧展示
     const shown = room.square ? all.slice(0, SQUARE_SHOW) : all;
@@ -279,10 +279,10 @@ async function handleApi(request, env, url) {
     return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, totalCount: all.length, doorCode: room.square ? null : (room.doorCode || null), nestStyle: room.square ? null : (room.nestStyle || 'warm'), nestFurniture: room.square ? null : publicFurniture(room), nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
   }
 
-  // POST /api/rooms/:id/messages  留言（我的天空与广场一律封存到零点，不公开）
+  // POST /api/rooms/:id/messages  留言（我的旋转木马与广场一律封存到零点，不公开）
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片天空不存在，链接可能抄错了' }, 404);
+    if (!room) return json({ error: '这座旋转木马不存在，链接可能抄错了' }, 404);
     if (!(await rateLimit(env, request, 'msg', 30))) return json({ error: '留言太频繁了，歇一会儿再来' }, 429);
     const body = await readJson(request);
     const author = clean(body.author != null ? body.author : body.from, 12) || '匿名好友';
@@ -296,8 +296,8 @@ async function handleApi(request, env, url) {
     if (photo === false) return json({ error: '照片太大了或格式不对，换一张小一点的' }, 400);
     if (hasBlocked(author) || hasBlocked(text)) return json({ error: '内容里有不能用的词，改一下再发' }, 400);
     const existing = await listMessages(env, parts[2]);
-    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这片天空已经挂满了' }, 400);
-    if (photo && existing.filter(m => m.photo).length >= MAX_PHOTOS_PER_ROOM) return json({ error: '这片天空的照片已经挂满了，不带照片也能留言' }, 400);
+    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这座旋转木马已经挂满了' }, 400);
+    if (photo && existing.filter(m => m.photo).length >= MAX_PHOTOS_PER_ROOM) return json({ error: '这座旋转木马的照片已经挂满了，不带照片也能留言' }, 400);
     const msg = {
       id: randId(10), from: author, author, color: colorIdx, colorIdx, tag, text,
       capsule, likes: 0, created: now
@@ -323,7 +323,7 @@ async function handleApi(request, env, url) {
   if (request.method === 'POST' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'owner' && parts[4] === 'verify') {
     if (!(await rateLimit(env, request, 'verify', 30))) return json({ error: '试太多次了，稍后再试' }, 429);
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片天空不存在' }, 404);
+    if (!room) return json({ error: '这座旋转木马不存在' }, 404);
     const body = await readJson(request);
     if (!(await ownerCodeOk(room, body.code))) return json({ ok: false, error: '主人码不对' }, 403);
     return json({ ok: true });
@@ -332,9 +332,9 @@ async function handleApi(request, env, url) {
   // DELETE /api/rooms/:id/messages/:mid  主人删留言（带主人码；广场无主人，不可删）
   if (request.method === 'DELETE' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片天空不存在' }, 404);
+    if (!room) return json({ error: '这座旋转木马不存在' }, 404);
     const code = request.headers.get('x-owner-code') || '';
-    if (!(await ownerCodeOk(room, code))) return json({ error: '只有天空主人能删留言' }, 403);
+    if (!(await ownerCodeOk(room, code))) return json({ error: '只有旋转木马主人能删留言' }, 403);
     await env.MESSAGES.delete('msg:' + parts[2] + ':' + parts[4]);
     return json({ ok: true });
   }
@@ -357,16 +357,16 @@ const HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>零点烟花 · 我的天空</title>
-  <meta name="description" content="建一片天空，让朋友把话留在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
+  <title>零点旋转木马 · 我的旋转木马</title>
+  <meta name="description" content="建一座旋转木马，让朋友把祝福挂在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="零点烟花" />
-  <meta property="og:title" content="零点烟花 · 朋友的话，零点一起打开" />
-  <meta property="og:description" content="来我的天空留一句话吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
+  <meta property="og:site_name" content="零点旋转木马" />
+  <meta property="og:title" content="零点旋转木马 · 朋友的祝福，零点一起打开" />
+  <meta property="og:description" content="来我的旋转木马挂个祝福吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
   <meta property="og:url" content="https://go.lingdian2027.top/" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="零点烟花 · 朋友的话，零点一起打开" />
-  <meta name="twitter:description" content="来我的天空留一句话吧。零点前只能看到谁来过，零点一起打开。" />
+  <meta name="twitter:title" content="零点旋转木马 · 朋友的祝福，零点一起打开" />
+  <meta name="twitter:description" content="来我的旋转木马挂个祝福吧。零点前只能看到谁来过，零点一起打开。" />
   <script>
   // 微信兼容兜底（ES5）：主脚本报错/旧内核不支持新语法时不白屏
   window.__bootOk=false;
@@ -823,7 +823,7 @@ const HTML = `<!DOCTYPE html>
     .modal-box p { font-size: 14px; line-height: 1.65; margin: 12px 0 16px; word-break: break-word; }
     .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
-    /* ===== v3 个人天空主页 ===== */
+    /* ===== v3 个人旋转木马主页 ===== */
     #snowLayer, #cityLights { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
     body.ms-snow #snowLayer { opacity: 1; }
     body.ms-lights #cityLights { opacity: 1; }
@@ -1058,7 +1058,7 @@ const HTML = `<!DOCTYPE html>
         radial-gradient(circle at 86% 8%, rgba(244, 154, 193, 0.16), transparent 32%),
         linear-gradient(180deg, #060d2e 0%, #0d1b4a 38%, #1a2c66 66%, #2b447f 86%, #3d5a94 100%);
     }
-    /* 天空装饰层：月亮光晕 + 远山雪影 + 两侧雪松（SVG 一次绘制，不挡点击） */
+    /* 夜空装饰层：月亮光晕 + 远山雪影 + 两侧雪松（SVG 一次绘制，不挡点击） */
     #skyDecor { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
     #skyDecor svg { width: 100%; height: 100%; display: block; }
     #skyDecor .star { animation: starTwinkle 2.8s ease-in-out infinite alternate; }
@@ -1232,17 +1232,49 @@ const HTML = `<!DOCTYPE html>
     }
     #homeHint { color: var(--ink); text-shadow: none; font-weight: 800; }
     #squareEntry { color: var(--ink-soft); font-weight: 700; }
+
+    /* ===== v3.9 零点旋转木马主题 ===== */
+    #carouselScene { position: fixed; left: 50%; top: 25.5vh; transform: translateX(-50%); z-index: 3;
+      width: min(620px, 98vw); height: min(45vh, 460px); pointer-events: auto; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; }
+    #carouselScene svg { width: 100%; height: 100%; display: block; overflow: visible;
+      filter: drop-shadow(0 18px 28px rgba(3,8,30,0.45)); }
+    #carouselRotor { transform-box: fill-box; transform-origin: 50% 50%;
+      animation: carouselIdle 7s ease-in-out infinite alternate; }
+    @keyframes carouselIdle {
+      from { transform: translateX(-7px) scaleX(0.985); }
+      to { transform: translateX(7px) scaleX(1.015); }
+    }
+    #carouselScene.spinning #carouselRotor { animation: carouselSpinOnce 1.25s cubic-bezier(.3,.7,.3,1); }
+    @keyframes carouselSpinOnce {
+      0% { transform: translateX(0) scaleX(1); }
+      25% { transform: translateX(10px) scaleX(0.08); }
+      50% { transform: translateX(0) scaleX(-1); }
+      75% { transform: translateX(-10px) scaleX(-0.08); }
+      100% { transform: translateX(0) scaleX(1); }
+    }
+    .carousel-horse-bob { transform-box: fill-box; transform-origin: 50% 50%;
+      animation: horseBob 2.2s ease-in-out infinite alternate; }
+    @keyframes horseBob { from { transform: translateY(-7px) rotate(-1.2deg); } to { transform: translateY(8px) rotate(1.2deg); } }
+    .carousel-light { animation: carouselLightTwinkle 1.15s ease-in-out infinite alternate; }
+    @keyframes carouselLightTwinkle { from { opacity: 0.45; } to { opacity: 1; } }
+    body.carousel-celebrate .carousel-light { animation: carouselLightFlash 0.32s ease-in-out infinite alternate; }
+    @keyframes carouselLightFlash { from { opacity: 0.25; } to { opacity: 1; } }
+    body.carousel-celebrate #carouselScene svg { filter: drop-shadow(0 0 26px rgba(255,214,107,0.75)); }
+    @media (prefers-reduced-motion: reduce) {
+      #carouselRotor, .carousel-horse-bob, .carousel-light { animation: none !important; }
+    }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
   <div id="bootFallback">
-    <h2>零点烟花</h2>
-    <p>朋友的话封存进烟花，2027 年 1 月 1 日零点一起打开。</p>
+    <h2>零点旋转木马</h2>
+    <p>朋友的话挂在旋转木马上，2027 年 1 月 1 日零点一起打开。</p>
     <p>当前浏览器没能正常打开页面，复制链接到手机浏览器试试。</p>
     <button onclick="__copyLinkFallback()">复制链接到浏览器打开</button>
     <div id="bootErrorMsg"></div>
   </div>
-  <noscript><div style="position:fixed;inset:0;z-index:100;background:#040714;color:#f8fafc;padding:18vh 28px;text-align:center">零点烟花需要开启 JavaScript 才能打开，请复制链接到浏览器访问。</div></noscript>
+  <noscript><div style="position:fixed;inset:0;z-index:100;background:#040714;color:#f8fafc;padding:18vh 28px;text-align:center">零点旋转木马需要开启 JavaScript 才能打开，请复制链接到浏览器访问。</div></noscript>
   <script>
     const APP_CONFIG = {
       unlockTimestamp: Date.parse('2026-12-31T16:00:00.000Z'), // 2027-01-01 00:00 北京时间，写死不按年份算
@@ -1287,23 +1319,85 @@ const HTML = `<!DOCTYPE html>
     <use href="#pineTree" transform="translate(344 718) scale(-0.8 0.8)"/>
   </svg></div>
 
-  <div id="skeleton"><div>正在打开天空…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+
+  <div id="carouselScene" role="button" aria-label="零点旋转木马，点一下转一圈" title="点一下转一圈">
+    <svg viewBox="0 0 640 460" aria-hidden="true">
+      <defs>
+        <linearGradient id="carouselColumn" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f7c8d8"/><stop offset="0.28" stop-color="#fff8ec"/>
+          <stop offset="0.52" stop-color="#bfe3f2"/><stop offset="0.76" stop-color="#fff3d9"/>
+          <stop offset="1" stop-color="#e8a7bf"/>
+        </linearGradient>
+        <radialGradient id="carouselGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffe9a8" stop-opacity="0.55"/>
+          <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
+        </radialGradient>
+        <clipPath id="canopyClip"><path d="M64 174 Q320 96 576 174 L548 204 Q320 142 92 204 Z"/></clipPath>
+        <g id="carouselHorse">
+          <path d="M-52 8 Q-76 -8 -70 -34 Q-48 -18 -38 2Z" fill="var(--saddle)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M-42 28 L-52 66 M-24 34 L-18 70 M34 34 L28 70 M50 24 L62 58" stroke="currentColor" stroke-width="13" stroke-linecap="round"/>
+          <path d="M-56 66 h14 M-25 70 h14 M21 70 h14 M55 58 h14" stroke="#8a5a3b" stroke-width="7" stroke-linecap="round"/>
+          <ellipse cx="0" cy="8" rx="58" ry="34" fill="currentColor" stroke="#fff" stroke-width="4"/>
+          <path d="M38 -8 Q54 -42 78 -48 L94 -34 Q92 -16 72 -12 L54 8Z" fill="currentColor" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M48 -34 Q42 -58 58 -66 L66 -46 Q56 -38 58 -22Z" fill="var(--saddle)" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M42 -30 Q28 -48 36 -62 Q52 -50 52 -28Z" fill="var(--saddle)"/>
+          <path d="M-28 -18 Q0 -34 30 -18 L24 12 Q0 2 -22 12Z" fill="var(--saddle)" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M-18 -8 h38" stroke="#ffd66b" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="76" cy="-34" r="4.5" fill="#4a3520"/>
+          <circle cx="86" cy="-22" r="6" fill="#f9a8c9" opacity="0.9"/>
+          <path d="M88 -18 q5 4 0 8" stroke="#8a5a3b" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <circle cx="0" cy="-2" r="9" fill="#ffd66b" stroke="#fff" stroke-width="3"/>
+        </g>
+      </defs>
+      <ellipse cx="320" cy="252" rx="300" ry="205" fill="url(#carouselGlow)"/>
+      <ellipse cx="320" cy="424" rx="292" ry="30" fill="#eef4fb"/>
+      <ellipse cx="320" cy="414" rx="252" ry="25" fill="#ffffff"/>
+      <use href="#pineTree" transform="translate(34 420) scale(0.92)"/>
+      <use href="#pineTree" transform="translate(606 420) scale(-0.92 0.92)"/>
+      <use href="#nestLantern" transform="translate(74 330) scale(0.9)"/>
+      <use href="#nestLantern" transform="translate(566 330) scale(0.9)"/>
+      <g id="carouselRotor">
+        <rect x="282" y="188" width="76" height="196" rx="24" fill="url(#carouselColumn)" stroke="#fff" stroke-width="4"/>
+        <path d="M301 196 v180 M320 192 v188 M339 196 v180" stroke="rgba(255,255,255,0.75)" stroke-width="5"/>
+        <circle cx="320" cy="244" r="24" fill="#fff8ec" stroke="#f5a623" stroke-width="5"/>
+        <path d="M320 226 l5.5 12 13 1.6 -9.6 8.8 2.6 12.8 -11.5 -6.4 -11.5 6.4 2.6 -12.8 -9.6 -8.8 13 -1.6Z" fill="#ffd66b" stroke="#d97706" stroke-width="2.4" stroke-linejoin="round"/>
+        <g stroke="#f6c453" stroke-width="8" stroke-linecap="round">
+          <line x1="132" y1="196" x2="132" y2="384"/><line x1="228" y1="196" x2="228" y2="384"/>
+          <line x1="412" y1="196" x2="412" y2="384"/><line x1="508" y1="196" x2="508" y2="384"/>
+        </g>
+        <g transform="translate(132 302) scale(0.82 0.82)" style="color:#f9a8c9;--saddle:#7cc4e8"><g class="carousel-horse-bob" style="animation-delay:0s"><use href="#carouselHorse"/></g></g>
+        <g transform="translate(228 326) scale(0.72 0.72)" style="color:#8ecae6;--saddle:#f49ac1"><g class="carousel-horse-bob" style="animation-delay:-0.7s"><use href="#carouselHorse"/></g></g>
+        <g transform="translate(412 326) scale(-0.72 0.72)" style="color:#ffd66b;--saddle:#e85d75"><g class="carousel-horse-bob" style="animation-delay:-1.1s"><use href="#carouselHorse"/></g></g>
+        <g transform="translate(508 302) scale(-0.82 0.82)" style="color:#a7e8bd;--saddle:#f5a623"><g class="carousel-horse-bob" style="animation-delay:-0.35s"><use href="#carouselHorse"/></g></g>
+        <ellipse cx="320" cy="398" rx="238" ry="34" fill="#e85d75" stroke="#fff" stroke-width="5"/>
+        <ellipse cx="320" cy="388" rx="238" ry="34" fill="#fff3d9" stroke="#f0dcae" stroke-width="4"/>
+        <path d="M96 388 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0 q28 18 56 0" fill="none" stroke="#e85d75" stroke-width="7" stroke-linecap="round"/>
+      </g>
+      <g clip-path="url(#canopyClip)"><path d="M320 54 L76 168 Q96 184 117 164 Z" fill="#e85d75"/><path d="M320 54 L117 164 Q137 180 157 160 Z" fill="#fff3d9"/><path d="M320 54 L157 160 Q178 176 198 157 Z" fill="#e85d75"/><path d="M320 54 L198 157 Q218 173 239 154 Z" fill="#fff3d9"/><path d="M320 54 L239 154 Q259 170 280 153 Z" fill="#e85d75"/><path d="M320 54 L280 153 Q300 169 320 152 Z" fill="#fff3d9"/><path d="M320 54 L320 152 Q341 169 361 153 Z" fill="#e85d75"/><path d="M320 54 L361 153 Q381 170 402 154 Z" fill="#fff3d9"/><path d="M320 54 L402 154 Q422 173 442 157 Z" fill="#e85d75"/><path d="M320 54 L442 157 Q463 176 483 160 Z" fill="#fff3d9"/><path d="M320 54 L483 160 Q503 180 524 164 Z" fill="#e85d75"/><path d="M320 54 L524 164 Q544 184 564 168 Z" fill="#fff3d9"/></g>
+      <path d="M64 174 Q320 96 576 174 L548 204 Q320 142 92 204 Z" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+      <circle cx="92" cy="184" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="125" cy="188" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="157" cy="191" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="190" cy="194" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="222" cy="197" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="255" cy="198" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="288" cy="200" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="320" cy="200" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="353" cy="200" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="385" cy="198" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="418" cy="197" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="451" cy="194" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="483" cy="191" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/><circle cx="516" cy="188" r="17" fill="#e85d75" stroke="#fff" stroke-width="2"/><circle cx="548" cy="184" r="17" fill="#fff3d9" stroke="#fff" stroke-width="2"/>
+      <circle class="carousel-light" cx="92" cy="176" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.00s"/><circle class="carousel-light" cx="92" cy="176" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.00s"/><circle class="carousel-light" cx="125" cy="180" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.11s"/><circle class="carousel-light" cx="125" cy="180" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.11s"/><circle class="carousel-light" cx="157" cy="184" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:0.22s"/><circle class="carousel-light" cx="157" cy="184" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:0.22s"/><circle class="carousel-light" cx="190" cy="187" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:0.33s"/><circle class="carousel-light" cx="190" cy="187" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:0.33s"/><circle class="carousel-light" cx="222" cy="190" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.44s"/><circle class="carousel-light" cx="222" cy="190" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.44s"/><circle class="carousel-light" cx="255" cy="192" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.55s"/><circle class="carousel-light" cx="255" cy="192" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.55s"/><circle class="carousel-light" cx="288" cy="194" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:0.66s"/><circle class="carousel-light" cx="288" cy="194" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:0.66s"/><circle class="carousel-light" cx="320" cy="194" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:0.77s"/><circle class="carousel-light" cx="320" cy="194" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:0.77s"/><circle class="carousel-light" cx="353" cy="194" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:0.88s"/><circle class="carousel-light" cx="353" cy="194" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:0.88s"/><circle class="carousel-light" cx="385" cy="192" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:0.99s"/><circle class="carousel-light" cx="385" cy="192" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:0.99s"/><circle class="carousel-light" cx="418" cy="190" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:1.10s"/><circle class="carousel-light" cx="418" cy="190" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:1.10s"/><circle class="carousel-light" cx="451" cy="187" r="13" fill="#b5e48c" opacity="0.35" style="animation-delay:1.21s"/><circle class="carousel-light" cx="451" cy="187" r="6" fill="#b5e48c" stroke="#fff" stroke-width="2" style="animation-delay:1.21s"/><circle class="carousel-light" cx="483" cy="184" r="13" fill="#ffd66b" opacity="0.35" style="animation-delay:1.32s"/><circle class="carousel-light" cx="483" cy="184" r="6" fill="#ffd66b" stroke="#fff" stroke-width="2" style="animation-delay:1.32s"/><circle class="carousel-light" cx="516" cy="180" r="13" fill="#f49ac1" opacity="0.35" style="animation-delay:1.43s"/><circle class="carousel-light" cx="516" cy="180" r="6" fill="#f49ac1" stroke="#fff" stroke-width="2" style="animation-delay:1.43s"/><circle class="carousel-light" cx="548" cy="176" r="13" fill="#8ecae6" opacity="0.35" style="animation-delay:1.54s"/><circle class="carousel-light" cx="548" cy="176" r="6" fill="#8ecae6" stroke="#fff" stroke-width="2" style="animation-delay:1.54s"/>
+      <line x1="320" y1="54" x2="320" y2="24" stroke="#f6c453" stroke-width="7" stroke-linecap="round"/>
+      <path d="M320 2 l7.5 16.5 18 2.2 -13.3 12.3 3.6 17.7 -15.8 -8.8 -15.8 8.8 3.6 -17.7 -13.3 -12.3 18 -2.2Z" fill="#ffd66b" stroke="#fff" stroke-width="3.4" stroke-linejoin="round"/>
+    </svg>
+  </div>
+  <div id="skeleton"><div>正在打开旋转木马…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
   <div id="netError"><div id="netErrorMsg">网络不太好，没打开。</div><button id="netRetryBtn">再试一次</button></div>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
-  <div id="bigFwBadge">🎆 12 个朋友集齐了，零点有大烟花</div>
+  <div id="bigFwBadge">🎠 12 个朋友集齐了，零点旋转木马转起来</div>
   <div id="ornamentLayer"></div>
   <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的房门号</div>
   <header id="profileHero">
-    <div id="ownerCapsule"><span id="ownerAvatar">零</span><span id="ownerCapsuleText">零点烟花</span></div>
-    <h1 id="heroTitle">零点烟花</h1>
-    <div id="heroCountdown">1月1日 00:00 一起绽放</div>
-    <div><span id="heroCount">已收到 0 枚烟花</span></div>
+    <div id="ownerCapsule"><span id="ownerAvatar">零</span><span id="ownerCapsuleText">零点旋转木马</span></div>
+    <h1 id="heroTitle">零点旋转木马</h1>
+    <div id="heroCountdown">🔒 1月1日零点一起拆开</div>
+    <div><span id="heroCount">已收到 0 个祝福</span></div>
     <div id="heroMilestone"></div>
     <div id="homeCreate">
       <div id="homeHint">朋友给你留的话，零点一起打开</div>
       <input id="homeNameInput" type="text" maxlength="12" placeholder="你的名字" />
-      <button id="homeCreateBtn" class="primary">建我的天空</button>
+      <button id="homeCreateBtn" class="primary">建我的旋转木马</button>
       <button id="squareEntry">去广场看看</button>
     </div>
   </header>
@@ -1381,7 +1475,7 @@ const HTML = `<!DOCTYPE html>
       </div>
     </div>
     <div class="dual-btns" id="dualBtns">
-      <button id="giveBtn" class="primary main-action">给 TA 留一句话</button>
+      <button id="giveBtn" class="primary main-action">给 TA 挂个祝福</button>
       <button id="inviteBtn" class="sub-action">邀请朋友</button>
       <button id="whoBtn" class="sub-action" style="display:none;">看谁来过</button>
       <button id="posterSmall">复制邀请链接</button>
@@ -1393,10 +1487,10 @@ const HTML = `<!DOCTYPE html>
     <div id="nestRoomHint"></div>
     <svg id="roomScene" viewBox="0 0 400 520" aria-label="小窝房间"></svg>
     <div id="nestRoomBtns">
-      <button type="button" id="roomGiveBtn" class="primary main-action">给 TA 留一句话</button>
+      <button type="button" id="roomGiveBtn" class="primary main-action">给 TA 挂个祝福</button>
       <div class="row2">
         <button type="button" id="decorateBtn" class="sub-action" style="display:none;">布置小窝</button>
-        <button type="button" id="roomBackBtn" class="sub-action">回天空</button>
+        <button type="button" id="roomBackBtn" class="sub-action">回旋转木马</button>
       </div>
     </div>
     <div id="furnitureBar">
@@ -1413,15 +1507,15 @@ const HTML = `<!DOCTYPE html>
     <div class="group-pill">
       <div class="mode-switch">
         <button class="mode-btn active" id="tabSquare">广场</button>
-        <button class="mode-btn" id="tabRoom">我的天空</button>
+        <button class="mode-btn" id="tabRoom">我的旋转木马</button>
       </div>
       <span id="roomBadge" style="color:#fde68a; display:none;"></span>
-      <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的天空</button>
+      <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的旋转木马</button>
     </div>
 
     <div class="group-pill">
       <span>⏳ <strong id="countdown">--:--:--</strong></span>
-      <div class="energy-wrap" title="全员能量满格触发齐放">
+      <div class="energy-wrap" title="能量满格旋转木马转起来">
         <span>⚡</span>
         <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
         <span id="energyPct">35%</span>
@@ -1461,7 +1555,7 @@ const HTML = `<!DOCTYPE html>
       <span class="composer-tools">
         <button type="button" class="small-link" id="inspireBtn">没想好？帮我想一句</button>
         <button type="button" class="small-link" id="colorToggle">换个颜色</button>
-        <select id="colorSelect" title="烟花颜色">
+        <select id="colorSelect" title="祝福颜色">
           <option value="0" data-hex="#fbbf24" data-tag="暴富金星">🟡 金色</option>
           <option value="1" data-hex="#f472b6" data-tag="浪漫粉樱">🩷 粉色</option>
           <option value="2" data-hex="#38bdf8" data-tag="晴空蔚蓝">🩵 蓝色</option>
@@ -1534,7 +1628,7 @@ const HTML = `<!DOCTYPE html>
       return m?decodeURIComponent(m[1]):null;
     }
   }
-  // 默认进「我的天空」：链接带 room 进对方天空；没带就进自己上次建的天空；没建过先建
+  // 默认进「我的旋转木马」：链接带 room 进对方旋转木马；没带就进自己上次建的旋转木马；没建过先建
   let currentRoom = queryParam('room') ? queryParam('room').trim() : lsGet('ny_last_room');
 
   // ===== 数据层（v2）：留言/点赞/主人码全部走服务器 KV，跨手机同步 =====
@@ -1544,7 +1638,7 @@ const HTML = `<!DOCTYPE html>
   let roomDoorCode = '';
   let roomNestStyle = 'warm';
   let roomNestFurniture = [{ type: 'sofa', color: 0 }, { type: 'rug', color: 0 }, { type: 'fireplace', color: 0 }]; // 默认预摆沙发+地毯+壁炉
-  let viewMode = currentRoom ? 'room' : 'home'; // home=建我的天空 room=天空主页 square=广场（次要入口）
+  let viewMode = currentRoom ? 'room' : 'home'; // home=建我的旋转木马 room=旋转木马主页 square=广场（次要入口）
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
   function getCurrentScopeKey() { return scopeId(); }
@@ -1608,7 +1702,7 @@ const HTML = `<!DOCTYPE html>
         hasPhoto: !!m.hasPhoto, photo: m.photo || ''
       }));
       hideNetError();
-    } catch (e) { showNetError('网络不太好，天空没打开。点下面再试一次。'); }
+    } catch (e) { showNetError('网络不太好，旋转木马没打开。点下面再试一次。'); }
     hideSkeleton();
     return wishesCache;
   }
@@ -1628,49 +1722,38 @@ const HTML = `<!DOCTYPE html>
     await fetchWishes();
     renderRoomBoard();
     renderProfile();
-    if (launch) {
-      wishesCache.slice(0, 4).forEach((w, idx) => {
-        setTimeout(() => {
-          launchFirework(0.18 + idx * 0.21, 0.2 + (idx % 2) * 0.11, 1.25, w.colorIdx, SHAPES[idx % SHAPES.length], w);
-        }, idx * 450);
-      });
-    }
+    if (launch && wishesCache.length) spinCarousel(false);
   }
 
 
-  // ===== v3 个人天空主页 =====
+  // ===== v3 个人旋转木马主页 =====
   function daysLeft() { return Math.max(0, Math.ceil((APP_CONFIG.unlockTimestamp - Date.now()) / 86400000)); }
   function milestoneText(count) {
-    if (count >= 12) return '🎆 12 个朋友集齐了，零点有大烟花';
-    if (count >= 7) return '❄️ 正在飘雪，再来 ' + (12 - count) + ' 个朋友，零点有大烟花';
+    if (count >= 12) return '🎠 12 个朋友集齐了，零点旋转木马转起来';
+    if (count >= 7) return '❄️ 正在飘雪，再来 ' + (12 - count) + ' 个朋友，零点旋转木马转起来';
     if (count >= 3) return '🏙️ 灯亮了，再来 ' + (7 - count) + ' 个朋友就飘雪';
     return '再来 ' + (3 - count) + ' 个朋友，灯就亮了';
   }
+  const CAROUSEL_ORNAMENT_SLOTS = [
+    { x: 18, y: 39 }, { x: 34, y: 35.5 }, { x: 50, y: 34 }, { x: 66, y: 35.5 }, { x: 82, y: 39 },
+    { x: 24, y: 52 }, { x: 40, y: 56 }, { x: 60, y: 56 }, { x: 76, y: 52 },
+    { x: 31, y: 65 }, { x: 50, y: 67 }, { x: 69, y: 65 }
+  ];
   function hashPos(id, idx) {
-    let h = 0; const str = String(id || idx);
-    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
-    const cols = 5, col = idx % cols, row = Math.floor(idx / cols);
-    const x = 12 + col * 19 + (h % 9) - 4;
-    const y = 30 + (row % 4) * 11 + ((h >> 4) % 6);
-    return { x: Math.max(7, Math.min(93, x)), y: Math.max(27, Math.min(66, y)) };
+    return CAROUSEL_ORNAMENT_SLOTS[idx % CAROUSEL_ORNAMENT_SLOTS.length];
   }
 
-  // v3.8 挂饰贴纸图标：烟花/信封/星星/雪花/灯笼/千纸鹤（精绘 SVG，白描边贴纸感）
+  // v3.8 挂饰贴纸图标：木马/信封/星星/雪花/灯笼/千纸鹤（精绘 SVG，白描边贴纸感）
   function ornamentIconSvg(kind, color) {
     const face = '<circle cx="-4" cy="-1" r="1.7" fill="#5b3a29"/><circle cx="4" cy="-1" r="1.7" fill="#5b3a29"/>' +
       '<path d="M-3 3.4 Q0 6 3 3.4" stroke="#5b3a29" stroke-width="1.7" fill="none" stroke-linecap="round"/>' +
       '<circle cx="-8" cy="2.6" r="2.6" fill="#f9a8c9" opacity="0.85"/><circle cx="8" cy="2.6" r="2.6" fill="#f9a8c9" opacity="0.85"/>';
     let inner = '';
-    if (kind === 0) { // 烟花
-      let rays = '';
-      for (let i = 0; i < 12; i++) {
-        const a = Math.PI * 2 * i / 12;
-        rays += '<line x1="' + (Math.cos(a) * 5).toFixed(1) + '" y1="' + (Math.sin(a) * 5).toFixed(1) +
-          '" x2="' + (Math.cos(a) * 14).toFixed(1) + '" y2="' + (Math.sin(a) * 14).toFixed(1) +
-          '" stroke="' + color + '" stroke-width="2.6" stroke-linecap="round"/>' +
-          '<circle cx="' + (Math.cos(a) * 16.4).toFixed(1) + '" cy="' + (Math.sin(a) * 16.4).toFixed(1) + '" r="1.9" fill="#f6c453"/>';
-      }
-      inner = rays + '<circle r="5.4" fill="#fff3c4" stroke="#f5a623" stroke-width="1.6"/>';
+    if (kind === 0) { // 木马
+      inner = '<path d="M-13 14 L-8 -8 Q-5 -16 3 -17 L13 -11 Q16 -5 10 -2 L2 0 L5 14Z" fill="' + color + '" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>' +
+        '<path d="M-8 -8 Q-15 -13 -12 -19 Q-4 -16 -3 -8Z" fill="#f49ac1"/>' +
+        '<circle cx="6" cy="-9" r="2" fill="#4a3520"/><circle cx="10" cy="-4" r="3" fill="#f9a8c9"/>' +
+        '<path d="M-14 16 h28" stroke="#f6c453" stroke-width="3.4" stroke-linecap="round"/>';
     } else if (kind === 1) { // 信封
       inner = '<rect x="-15" y="-10.5" width="30" height="21" rx="4" fill="#fff8ec" stroke="' + color + '" stroke-width="2.2"/>' +
         '<path d="M-15 -7 L0 4 L15 -7" stroke="' + color + '" stroke-width="2.2" fill="none" stroke-linejoin="round"/>' +
@@ -1708,7 +1791,7 @@ const HTML = `<!DOCTYPE html>
     layer.innerHTML = '';
     if (viewMode === 'home') { document.getElementById('emptySky').style.display = 'none'; return; }
     document.getElementById('emptySky').style.display = wishesCache.length ? 'none' : 'block';
-    wishesCache.slice(0, 40).forEach((w, idx) => {
+    wishesCache.slice(0, 12).forEach((w, idx) => {
       const pos = hashPos(w.id, idx);
       const el = document.createElement('button');
       el.className = 'ornament';
@@ -1732,10 +1815,10 @@ const HTML = `<!DOCTYPE html>
     const cnt = document.getElementById('heroCount');
     const ms = document.getElementById('heroMilestone');
     const d = daysLeft();
-    cd.textContent = serverUnlocked ? '🎆 零点到了，话都打开了'
+    cd.textContent = serverUnlocked ? '🎠 零点到了，祝福都打开了'
       : '🔒 1月1日零点一起拆开 · 还有 ' + d + ' 天';
-    const capName = viewMode === 'home' ? '零点烟花'
-      : viewMode === 'square' ? '广场天空' : ((roomOwnerName || 'TA') + ' 的天空');
+    const capName = viewMode === 'home' ? '零点旋转木马'
+      : viewMode === 'square' ? '广场旋转木马' : ((roomOwnerName || 'TA') + ' 的旋转木马');
     document.getElementById('ownerCapsuleText').textContent = capName;
     document.getElementById('ownerAvatar').textContent = capName.slice(0, 1);
     const giveBtn = document.getElementById('giveBtn');
@@ -1744,14 +1827,14 @@ const HTML = `<!DOCTYPE html>
     const owner = viewMode === 'room' && isCurrentUserOwner();
     document.body.classList.toggle('is-owner', owner);
     if (viewMode === 'home') {
-      title.innerHTML = '建一片<span class="gold">天空</span><br/>等朋友来挂烟花';
+      title.innerHTML = '建一座<span class="gold">旋转木马</span><br/>等朋友来挂祝福';
       cnt.textContent = '朋友给你留的话，零点一起打开';
       ms.textContent = '';
       document.getElementById('dualBtns').style.display = 'none';
     } else if (viewMode === 'room') {
       title.innerHTML = owner
-        ? '来给我的天空<br/>挂一朵<span class="gold">烟花</span>吧'
-        : '来给' + escapeHtml(roomOwnerName || 'TA') + '的天空<br/>挂一朵<span class="gold">烟花</span>吧';
+        ? '来给我的旋转木马<br/>挂个<span class="gold">祝福</span>吧'
+        : '来给' + escapeHtml(roomOwnerName || 'TA') + '的旋转木马<br/>挂个<span class="gold">祝福</span>吧';
       cnt.textContent = roomCount ? '已经有 ' + roomCount + ' 个朋友来过' : '还没有人来过';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
@@ -1761,25 +1844,25 @@ const HTML = `<!DOCTYPE html>
         inviteBtn.className = 'primary main-action';
         inviteBtn.style.order = '1';
         whoBtn.style.display = ''; whoBtn.style.order = '2';
-        giveBtn.textContent = '我也留一句话';
+        giveBtn.textContent = '我也挂个祝福';
         giveBtn.className = 'sub-action'; giveBtn.style.order = '3';
       } else {
         // 访客：主按钮留一句话
-        giveBtn.textContent = '给 ' + (roomOwnerName || 'TA') + ' 留一句话';
+        giveBtn.textContent = '给 ' + (roomOwnerName || 'TA') + ' 挂个祝福';
         giveBtn.className = 'primary main-action';
         giveBtn.style.order = '1';
-        inviteBtn.textContent = '我也要一片天空';
+        inviteBtn.textContent = '我也要一座旋转木马';
         inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
         whoBtn.style.display = 'none';
       }
     } else {
-      title.innerHTML = '广场的天空<br/>挂一朵<span class="gold">烟花</span>吧';
+      title.innerHTML = '广场的旋转木马<br/>挂个<span class="gold">祝福</span>吧';
       cnt.textContent = '广场只留最新 10 句，全部锁住，零点一起打开';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
       giveBtn.textContent = '留一句话';
       giveBtn.className = 'primary main-action'; giveBtn.style.order = '1';
-      inviteBtn.textContent = '建我的天空';
+      inviteBtn.textContent = '建我的旋转木马';
       inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
       whoBtn.style.display = 'none';
     }
@@ -1799,7 +1882,7 @@ const HTML = `<!DOCTYPE html>
       viewMode === 'home' ? '你的跨年小窝'
       : owner ? '我的跨年小窝' : (roomOwnerName || 'TA') + ' 的跨年小窝';
     document.getElementById('doorPlate').textContent =
-      roomDoorCode ? '房门号 ' + roomDoorCode : '建好天空就有房门号';
+      roomDoorCode ? '房门号 ' + roomDoorCode : '建好旋转木马就有房门号';
     nest.querySelectorAll('#nestStyles button').forEach(b => {
       b.classList.toggle('active', b.dataset.style === (roomNestStyle || 'warm'));
     });
@@ -1823,7 +1906,7 @@ const HTML = `<!DOCTYPE html>
   const SHARE_ORIGIN = 'https://go.lingdian2027.top';
   function roomLink() { return SHARE_ORIGIN + '/?room=' + encodeURIComponent(currentRoom); }
   function inviteText() {
-    return '来我的天空留一句话吧，零点前我只能看到你来过，写了什么零点才能看到。' +
+    return '来我的旋转木马挂个祝福吧，零点前我只能看到你来过，写了什么零点才能看到。' +
       (roomDoorCode ? '我的房门号是 ' + roomDoorCode + '，也可以输房门号来串门。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
   }
@@ -1851,20 +1934,119 @@ const HTML = `<!DOCTYPE html>
     g.textBaseline = 'alphabetic';
     return w;
   }
-  function posterFirework(g, x, y, r, color, color2) {
-    g.lineCap = 'round';
-    for (let i = 0; i < 24; i++) {
-      const a = Math.PI * 2 * i / 24;
-      g.strokeStyle = i % 2 ? color : color2; g.lineWidth = 5;
-      g.beginPath();
-      g.moveTo(x + Math.cos(a) * r * 0.28, y + Math.sin(a) * r * 0.28);
-      g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-      g.stroke();
-      g.fillStyle = i % 2 ? color2 : color;
-      g.beginPath(); g.arc(x + Math.cos(a) * r * 1.08, y + Math.sin(a) * r * 1.08, 5, 0, Math.PI * 2); g.fill();
+  function posterHorse(g, x, y, s, color, saddle, flip) {
+    g.save(); g.translate(x, y); g.scale(flip * s, s);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = color; g.lineWidth = 17;
+    [[-52, 34, -64, 84], [-28, 42, -20, 90], [38, 42, 32, 90], [58, 30, 74, 74]].forEach(function (leg) {
+      g.beginPath(); g.moveTo(leg[0], leg[1]); g.lineTo(leg[2], leg[3]); g.stroke();
+    });
+    g.strokeStyle = '#8a5a3b'; g.lineWidth = 9;
+    [[-72, 84], [-28, 90], [24, 90], [66, 74]].forEach(function (hoof) {
+      g.beginPath(); g.moveTo(hoof[0], hoof[1]); g.lineTo(hoof[0] + 18, hoof[1]); g.stroke();
+    });
+    g.fillStyle = saddle;
+    g.beginPath(); g.moveTo(-62, 8); g.quadraticCurveTo(-94, -12, -86, -44);
+    g.quadraticCurveTo(-58, -24, -44, 2); g.closePath(); g.fill();
+    g.fillStyle = color; g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.ellipse(0, 8, 72, 42, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath();
+    g.moveTo(44, -10); g.quadraticCurveTo(64, -52, 94, -60);
+    g.lineTo(116, -42); g.quadraticCurveTo(112, -18, 86, -14); g.lineTo(64, 10);
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = saddle;
+    g.beginPath(); g.moveTo(56, -42); g.quadraticCurveTo(50, -72, 70, -82);
+    g.lineTo(80, -56); g.quadraticCurveTo(68, -46, 70, -26); g.closePath(); g.fill();
+    g.fillStyle = saddle; g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(-34, -22); g.quadraticCurveTo(0, -42, 36, -22); g.lineTo(28, 16);
+    g.quadraticCurveTo(0, 4, -26, 16); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#4a3520'; g.beginPath(); g.arc(92, -42, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f9a8c9'; g.beginPath(); g.arc(104, -27, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd66b'; g.beginPath(); g.arc(0, -4, 12, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  function posterCarousel(g, cx, topY) {
+    // 零点旋转木马：红白华盖+金星+彩灯+镜面中心柱+四匹木马+圆台雪地
+    g.save(); g.translate(cx, topY);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const glow = g.createRadialGradient(0, 360, 60, 0, 360, 520);
+    glow.addColorStop(0, 'rgba(255,233,168,0.5)'); glow.addColorStop(1, 'rgba(255,233,168,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 360, 520, 0, Math.PI * 2); g.fill();
+    // 中心柱镜面
+    const colGrad = g.createLinearGradient(-64, 0, 64, 0);
+    colGrad.addColorStop(0, '#f7c8d8'); colGrad.addColorStop(0.3, '#fff8ec');
+    colGrad.addColorStop(0.55, '#bfe3f2'); colGrad.addColorStop(1, '#e8a7bf');
+    g.fillStyle = colGrad; roundRectPath(g, -64, 250, 128, 430, 34); g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 6; roundRectPath(g, -64, 250, 128, 430, 34); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 7;
+    [-32, 0, 32].forEach(function (x) { g.beginPath(); g.moveTo(x, 262); g.lineTo(x, 668); g.stroke(); });
+    g.fillStyle = '#fff8ec'; g.beginPath(); g.arc(0, 382, 42, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#f5a623'; g.lineWidth = 7; g.beginPath(); g.arc(0, 382, 42, 0, Math.PI * 2); g.stroke();
+    // 木马杆
+    g.strokeStyle = '#f6c453'; g.lineWidth = 12;
+    [-300, -150, 150, 300].forEach(function (x) {
+      g.beginPath(); g.moveTo(x, 252); g.lineTo(x, 664); g.stroke();
+    });
+    posterHorse(g, -300, 512, 1.05, '#f9a8c9', '#7cc4e8', 1);
+    posterHorse(g, -150, 556, 0.92, '#8ecae6', '#f49ac1', 1);
+    posterHorse(g, 150, 556, 0.92, '#ffd66b', '#e85d75', -1);
+    posterHorse(g, 300, 512, 1.05, '#a7e8bd', '#f5a623', -1);
+    // 底座圆台 + 雪地
+    g.fillStyle = '#eef4fb'; g.beginPath(); g.ellipse(0, 724, 470, 52, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#e85d75'; g.beginPath(); g.ellipse(0, 696, 392, 58, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff3d9'; g.beginPath(); g.ellipse(0, 680, 392, 58, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#e85d75'; g.lineWidth = 10;
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const x = -392 + i * 98;
+      g.moveTo(x, 680); g.quadraticCurveTo(x + 49, 712, x + 98, 680);
     }
-    g.fillStyle = '#fff7d6';
-    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
+    g.stroke();
+    // 华盖红白条纹
+    g.save();
+    g.beginPath();
+    g.moveTo(-430, 236); g.quadraticCurveTo(0, 92, 430, 236);
+    g.lineTo(386, 282); g.quadraticCurveTo(0, 186, -386, 282);
+    g.closePath(); g.clip();
+    for (let i = 0; i < 12; i++) {
+      const x1 = -430 + i * 71.7, x2 = x1 + 71.7;
+      g.fillStyle = i % 2 ? '#fff3d9' : '#e85d75';
+      g.beginPath();
+      g.moveTo(0, 76); g.lineTo(x1, 252); g.quadraticCurveTo((x1 + x2) / 2, 282, x2, 252);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(-430, 236); g.quadraticCurveTo(0, 92, 430, 236);
+    g.lineTo(386, 282); g.quadraticCurveTo(0, 186, -386, 282);
+    g.closePath(); g.stroke();
+    // 华盖边缘扇贝 + 彩灯串
+    const bulbCols = ['#ffd66b', '#f49ac1', '#8ecae6', '#b5e48c'];
+    for (let i = 0; i < 15; i++) {
+      const t = i / 14, x = -386 + t * 772;
+      const y = 282 - Math.sin(t * Math.PI) * 34;
+      g.fillStyle = i % 2 ? '#e85d75' : '#fff3d9';
+      g.beginPath(); g.arc(x, y, 28, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.stroke();
+      g.fillStyle = bulbCols[i % 4];
+      g.beginPath(); g.arc(x, y + 8, 11, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 3; g.stroke();
+    }
+    // 金色尖顶星
+    g.strokeStyle = '#f6c453'; g.lineWidth = 10;
+    g.beginPath(); g.moveTo(0, 82); g.lineTo(0, 34); g.stroke();
+    g.fillStyle = '#ffd66b'; g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + Math.PI * i / 5;
+      const r = i % 2 ? 24 : 54;
+      const px = Math.cos(a) * r, py = 6 + Math.sin(a) * r;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath(); g.fill(); g.stroke();
+    g.restore();
   }
   function posterPine(g, x, baseY, s, flip) {
     // 雪松：三层三角树冠+积雪边+树干，flip 控制朝向微倾
@@ -1901,9 +2083,9 @@ const HTML = `<!DOCTYPE html>
     g.beginPath(); g.moveTo(0, 42); g.lineTo(0, 66); g.stroke();
     g.restore();
   }
-  function posterHouse(g, cx, baseY) {
+  function posterHouse(g, cx, baseY, scale) {
     // 跨年小窝：雪地小屋，屋顶积雪、暖窗、烟囱冒烟、门牌
-    g.save(); g.translate(cx, baseY);
+    g.save(); g.translate(cx, baseY); g.scale(scale || 1, scale || 1);
     // 雪地
     g.fillStyle = '#e8eef7';
     g.beginPath(); g.ellipse(0, 6, 430, 64, 0, 0, Math.PI * 2); g.fill();
@@ -1962,21 +2144,11 @@ const HTML = `<!DOCTYPE html>
     g.restore();
   }
   function posterOrnamentIcon(g, kind, x, y, s, color) {
-    // 留言挂饰小图标（萌系简笔）：烟花/信封/星星/雪花/灯笼/千纸鹤
+    // 留言挂饰小图标（萌系简笔）：木马/信封/星星/雪花/灯笼/千纸鹤
     g.save(); g.translate(x, y); g.scale(s, s);
     g.lineCap = 'round'; g.lineJoin = 'round';
-    if (kind === 0) { // 烟花
-      for (let i = 0; i < 12; i++) {
-        const a = Math.PI * 2 * i / 12;
-        g.strokeStyle = color; g.lineWidth = 7;
-        g.beginPath();
-        g.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
-        g.lineTo(Math.cos(a) * 44, Math.sin(a) * 44);
-        g.stroke();
-        g.fillStyle = '#fde68a';
-        g.beginPath(); g.arc(Math.cos(a) * 52, Math.sin(a) * 52, 6, 0, Math.PI * 2); g.fill();
-      }
-      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.fill();
+    if (kind === 0) { // 木马
+      posterHorse(g, 0, 2, 0.52, color, '#f49ac1', 1);
     } else if (kind === 1) { // 信封
       g.fillStyle = '#fff8e7'; roundRectPath(g, -52, -38, 104, 76, 14); g.fill();
       g.strokeStyle = color; g.lineWidth = 6; roundRectPath(g, -52, -38, 104, 76, 14); g.stroke();
@@ -2056,7 +2228,7 @@ const HTML = `<!DOCTYPE html>
       const owner = (roomOwnerName || '我').slice(0, 10);
       const serif = '"Songti SC", "STSong", "SimSun", serif';
       const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
-      // 背景：深蓝天空渐变
+      // 背景：深蓝夜空渐变
       const grad = g.createLinearGradient(0, 0, 0, h);
       grad.addColorStop(0, '#060d2e'); grad.addColorStop(0.45, '#12225c');
       grad.addColorStop(0.78, '#27407e'); grad.addColorStop(1, '#3d5a94');
@@ -2076,9 +2248,9 @@ const HTML = `<!DOCTYPE html>
       [[150, 310, 26], [238, 392, 34], [182, 428, 18]].forEach(function (p) {
         g.beginPath(); g.arc(p[0], p[1], p[2], 0, Math.PI * 2); g.fill();
       });
-      // 顶部胶囊条：头像字圆圈 + XX 的天空
+      // 顶部胶囊条：头像字圆圈 + XX 的旋转木马
       g.font = 'bold 40px ' + sans;
-      const capText = owner + ' 的天空';
+      const capText = owner + ' 的旋转木马';
       const capW = g.measureText(capText).width + 150;
       g.fillStyle = 'rgba(10,22,56,0.55)';
       roundRectPath(g, w / 2 - capW / 2, 56, capW, 84, 42); g.fill();
@@ -2095,8 +2267,8 @@ const HTML = `<!DOCTYPE html>
       // 大标题两行（衬线粗体，第二行关键词金色大字）
       g.textAlign = 'center';
       g.fillStyle = '#fdf6e3'; g.font = 'bold 96px ' + serif;
-      g.fillText('来给我的天空', w / 2, 300);
-      const seg = [['挂一朵', '#fdf6e3', 118], ['烟花', '#fbbf24', 150], ['吧', '#fdf6e3', 118]];
+      g.fillText('来给我的旋转木马', w / 2, 300);
+      const seg = [['挂个', '#fdf6e3', 118], ['祝福', '#fbbf24', 150], ['吧', '#fdf6e3', 118]];
       let totalW = 0;
       seg.forEach(function (s) { g.font = 'bold ' + s[2] + 'px ' + serif; totalW += g.measureText(s[0]).width; });
       let sx = w / 2 - totalW / 2;
@@ -2109,7 +2281,7 @@ const HTML = `<!DOCTYPE html>
       // 锁条胶囊
       posterCapsule(g, w / 2, 506, '🔒 1月1日零点一起拆开', 'bold 40px ' + sans,
         '#f8fafc', 'rgba(10,22,56,0.55)', 'rgba(255,255,255,0.4)');
-      // 远山雪影（与页面天空装饰层一致）
+      // 远山雪影（与页面夜空装饰层一致）
       g.fillStyle = 'rgba(22,38,79,0.8)';
       g.beginPath();
       g.moveTo(0, 1470); g.lineTo(180, 1340); g.lineTo(340, 1440); g.lineTo(520, 1320);
@@ -2122,22 +2294,19 @@ const HTML = `<!DOCTYPE html>
         g.lineTo(pt[0] + 22, pt[1] + 38); g.lineTo(pt[0], pt[1] + 52); g.lineTo(pt[0] - 24, pt[1] + 36);
         g.closePath(); g.fill();
       });
-      // 场景烟花
-      posterFirework(g, 150, 700, 92, '#f472b6', '#fbbf24');
-      posterFirework(g, 932, 660, 104, '#38bdf8', '#a78bfa');
-      posterFirework(g, 856, 940, 70, '#34d399', '#fde68a');
-      posterFirework(g, 196, 1010, 62, '#fbbf24', '#f472b6');
-      // 两侧雪松+灯笼
-      posterPine(g, 66, 1560, 1.05, 1);
-      posterPine(g, 1014, 1560, 1.05, -1);
-      posterLantern(g, 150, 1180, 0.9);
-      posterLantern(g, 930, 1180, 0.9);
+      // 旋转木马大场景 + 两侧雪松灯笼 + 小窝在木马旁边
+      posterPine(g, 56, 1560, 0.95, 1);
+      posterPine(g, 1024, 1560, 0.95, -1);
+      posterLantern(g, 132, 1160, 0.85);
+      posterLantern(g, 948, 1160, 0.85);
+      posterCarousel(g, 500, 604);
+      posterHouse(g, 918, 1572, 0.42);
       // 留言挂饰：最多 8 个（图标+署名牌），空位虚线 +
       const shown = wishesCache.slice(0, 8);
       const slots = [
-        [300, 726], [540, 690], [780, 726],
-        [220, 952], [450, 986], [660, 986], [880, 952],
-        [540, 1186]
+        [190, 806], [500, 742], [810, 806],
+        [150, 1050], [380, 1110], [640, 1110], [880, 1050],
+        [500, 1306]
       ];
       const iconCols = ['#f472b6', '#38bdf8', '#fbbf24', '#34d399'];
       slots.forEach(function (pt, i) {
@@ -2170,8 +2339,6 @@ const HTML = `<!DOCTYPE html>
           posterNameTag(g, pt[0], pt[1] + 66, '等你来');
         }
       });
-      // 跨年小窝（天空下面）
-      posterHouse(g, w / 2, 1566);
       // 底部奶白圆角卡：左二维码，右大字+小字+房门号
       const cardY = 1596, cardH = 288;
       g.fillStyle = '#fdf8ec';
@@ -2184,15 +2351,15 @@ const HTML = `<!DOCTYPE html>
         } else {
           g.fillStyle = '#6b4f2a'; g.font = 'bold 30px ' + sans; g.textAlign = 'center';
           g.fillText('打开链接', 186, cardY + 96);
-          g.fillText('给我挂朵烟花', 186, cardY + 142);
+          g.fillText('给我挂个祝福', 186, cardY + 142);
           g.font = '24px monospace'; g.fillStyle = '#8a6d3b';
           g.fillText('go.lingdian2027.top', 186, cardY + 196);
         }
         g.textAlign = 'left';
         g.fillStyle = '#4a3520'; g.font = 'bold 56px ' + sans;
-        g.fillText('长按识别，给我挂朵烟花', 344, cardY + 104);
+        g.fillText('长按识别，给我挂个祝福', 344, cardY + 104);
         g.fillStyle = '#8a6d3b'; g.font = '34px ' + sans;
-        g.fillText('零点烟花 · 留言先保密，零点才能拆开', 344, cardY + 168);
+        g.fillText('零点旋转木马 · 留言先保密，零点才能拆开', 344, cardY + 168);
         g.fillStyle = '#b45309'; g.font = 'bold 38px ' + sans;
         g.fillText(roomDoorCode ? '房门号 ' + roomDoorCode + ' · 输号也能串门' : '已经有 ' + roomCount + ' 个朋友来过',
           344, cardY + 232);
@@ -2209,7 +2376,7 @@ const HTML = `<!DOCTYPE html>
     });
   }
   async function openInvite() {
-    if (!currentRoom) { showToast('先建一片自己的天空再邀请朋友'); return; }
+    if (!currentRoom) { showToast('先建一座自己的旋转木马再邀请朋友'); return; }
     // 默认海报邀请：先出海报图，大按钮保存到相册，复制链接降为次要小字
     modalBox.innerHTML = '<h3>邀请朋友</h3>' +
       '<div id="posterSlot"><p style="color:#94a3b8;">海报生成中…</p></div>' +
@@ -2226,7 +2393,7 @@ const HTML = `<!DOCTYPE html>
     const dl = modalBox.querySelector('#savePosterBtn');
     if (dl) dl.onclick = () => {
       const a = document.createElement('a');
-      a.download = '零点天空-' + (roomOwnerName || '邀请') + '.png';
+      a.download = '零点旋转木马-' + (roomOwnerName || '邀请') + '.png';
       a.href = dataUrl; a.click();
       showToast('图片已保存；微信里没反应就长按图片保存到相册');
     };
@@ -2253,7 +2420,7 @@ const HTML = `<!DOCTYPE html>
       '<div class="modal-actions"><button class="primary" id="posterBtn2">发海报邀请朋友</button>' +
       '<button id="copyOwnerBtn">复制主人码</button>' +
       '<button class="plain" id="copyLinkBtn">复制邀请链接</button>' +
-      '<button class="plain" id="createCloseBtn">先看看我的天空</button></div>';
+      '<button class="plain" id="createCloseBtn">先看看我的旋转木马</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#createCloseBtn').onclick = closeModal;
     modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
@@ -2292,12 +2459,52 @@ const HTML = `<!DOCTYPE html>
       osc.start(t); osc.stop(t + dur);
     } catch (e) {}
   }
+
+  // v3.9 旋转木马互动：点场景转一圈 + 音乐盒；留言庆祝转圈+彩灯闪
+  let carouselSpinTimer = null;
+  function spinCarousel(celebrate) {
+    const scene = document.getElementById('carouselScene');
+    if (!scene) return;
+    scene.classList.remove('spinning');
+    void scene.offsetWidth;
+    scene.classList.add('spinning');
+    if (celebrate) document.body.classList.add('carousel-celebrate');
+    clearTimeout(carouselSpinTimer);
+    carouselSpinTimer = setTimeout(() => {
+      scene.classList.remove('spinning');
+      document.body.classList.remove('carousel-celebrate');
+    }, celebrate ? 2600 : 1300);
+    buzz(celebrate ? [25, 40, 25, 40, 60] : 18);
+    playMusicBoxPhrase(celebrate);
+  }
+  const MUSIC_BOX_MELODY = [1046.5, 1318.5, 1568, 1318.5, 1760, 1568, 1318.5, 1046.5,
+    1174.7, 1396.9, 1568, 1396.9, 1318.5, 1046.5, 880, 1046.5];
+  function playMusicBoxPhrase(celebrate) {
+    if (!soundOn || !audioUnlocked) return;
+    const notes = celebrate ? MUSIC_BOX_MELODY : MUSIC_BOX_MELODY.slice(0, 8);
+    notes.forEach((freq, i) => playTone(freq, 0.34, i * 0.16, celebrate ? 0.045 : 0.035));
+  }
+  let musicBoxOn = false; // 背景音乐盒默认关，点声音按钮才开
+  let musicBoxTimer = null;
+  let musicBoxStep = 0;
+  function startMusicBox() {
+    stopMusicBox();
+    if (!musicBoxOn || !soundOn) return;
+    musicBoxTimer = setInterval(() => {
+      if (!musicBoxOn || !soundOn || !audioUnlocked) return;
+      playTone(MUSIC_BOX_MELODY[musicBoxStep % MUSIC_BOX_MELODY.length], 0.42, 0, 0.026);
+      musicBoxStep++;
+    }, 430);
+  }
+  function stopMusicBox() {
+    if (musicBoxTimer) { clearInterval(musicBoxTimer); musicBoxTimer = null; }
+  }
   function feedback(kind) {
     if (kind === 'celebrate') {
       buzz([30, 40, 60]);
       playTone(660, 0.18, 0, 0.06); playTone(880, 0.22, 0.12, 0.06); playTone(1320, 0.3, 0.24, 0.05);
-    } else if (kind === 'firework') {
-      buzz(15);
+    } else if (kind === 'carousel') {
+      buzz(18);
     } else {
       buzz(10);
       playTone(880, 0.07, 0, 0.035);
@@ -2305,16 +2512,23 @@ const HTML = `<!DOCTYPE html>
   }
   function syncSoundBtns() {
     const t = document.getElementById('soundToggleBtn');
-    if (t) t.textContent = soundOn ? '🔊 声音' : '🔇 静音';
+    if (t) t.textContent = musicBoxOn ? '🎵 音乐盒开' : (soundOn ? '🔊 声音' : '🔇 静音');
     const b = document.getElementById('soundBtn');
-    if (b) b.textContent = soundOn ? '🔊' : '🔇';
+    if (b) b.textContent = musicBoxOn ? '🎵' : (soundOn ? '🔊' : '🔇');
   }
   function toggleSound() {
-    soundOn = !soundOn;
-    lsSet('ny_sound', soundOn ? 'on' : 'off');
-    syncSoundBtns();
-    if (soundOn) { audioUnlocked = true; feedback('tap'); }
-    showToast(soundOn ? '声音开了' : '静音了');
+    if (!musicBoxOn) {
+      // 点声音：开按键音 + 背景音乐盒氛围音
+      soundOn = true; musicBoxOn = true; audioUnlocked = true;
+      lsSet('ny_sound', 'on');
+      syncSoundBtns(); startMusicBox(); playMusicBoxPhrase(false);
+      showToast('音乐盒开了');
+    } else {
+      musicBoxOn = false; soundOn = false;
+      lsSet('ny_sound', 'off');
+      stopMusicBox(); syncSoundBtns();
+      showToast('静音了');
+    }
   }
   // 首次交互解锁音频；所有大按钮点击都有轻音效+短震动
   document.addEventListener('pointerdown', () => {
@@ -2457,24 +2671,20 @@ const HTML = `<!DOCTYPE html>
     const sh = shape || SHAPES[Math.floor(Math.random() * SHAPES.length)];
     rockets.push(new Rocket(nx * W, ny * H, power, cIdx, sh, wish));
   }
-  // 点天空任意处放一朵小烟花（按钮/输入框/弹窗上不放，免得误触）
-  let lastTapFw = 0;
+  // 点旋转木马场景：加速转一圈 + 音乐盒音效 + 震动
+  let lastTapCarousel = 0;
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
-    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError, #nest, #nestRoom, #bottomPanel')) return;
+    if (!t || !t.closest || !t.closest('#carouselScene')) return;
     const nowMs = performance.now();
-    if (nowMs - lastTapFw < 160 || particles.length > 420) return; // 轻量限流，不卡
-    lastTapFw = nowMs;
-    feedback('firework');
-    explode(e.clientX, e.clientY, Math.floor(Math.random() * PALETTES.length), 'peony', 0.55);
+    if (nowMs - lastTapCarousel < 350) return;
+    lastTapCarousel = nowMs;
+    audioUnlocked = true;
+    spinCarousel(false);
   });
-  function celebrateFireworks(colorIdx) {
-    for (let i = 0; i < 5; i++) {
-      setTimeout(() => {
-        launchFirework(0.18 + Math.random() * 0.64, 0.16 + Math.random() * 0.26, 1.3,
-          colorIdx != null ? colorIdx : null);
-      }, i * 220);
-    }
+  function celebrateCarousel(colorIdx) {
+    // 留言挂上：木马转圈 + 彩灯闪 + 音乐盒
+    spinCarousel(true);
   }
 
   let energy = 35;
@@ -2485,12 +2695,8 @@ const HTML = `<!DOCTYPE html>
     energy += delta;
     if (energy >= 100) {
       energy = 20;
-      showToast('🎆 烟花齐放');
-      for (let i = 0; i < 12; i++) {
-        setTimeout(() => {
-          launchFirework(0.15 + Math.random() * 0.7, 0.16 + Math.random() * 0.3, 1.45);
-        }, i * 160);
-      }
+      showToast('🎠 旋转木马转起来啦');
+      spinCarousel(true);
     }
     energyFill.style.width = \`\${energy}%\`;
     energyPct.textContent = \`\${Math.round(energy)}%\`;
@@ -2509,7 +2715,7 @@ const HTML = `<!DOCTYPE html>
     if (!pressNorm) return;
     const held = Math.min((performance.now() - pressStart) / 650, 1.2);
     const power = 1 + held * 0.85;
-    launchFirework(pressNorm.nx, pressNorm.ny, power);
+    spinCarousel(false);
     addEnergy(4 * power);
     pressNorm = null;
     
@@ -2621,8 +2827,8 @@ const HTML = `<!DOCTYPE html>
 
     setTimeout(() => {
       slot.classList.add('igniting');
-      slot.querySelector('.slot-label').textContent = '点火中…';
-      playFuse();
+      slot.querySelector('.slot-label').textContent = '转起来…';
+      playMusicBoxPhrase(false);
     }, 280);
 
     setTimeout(() => {
@@ -2630,7 +2836,7 @@ const HTML = `<!DOCTYPE html>
       slot.querySelector('.slot-label').textContent = \`槽位 \${((slotCursor - 1) % 2) + 1} 等一句话\`;
       const nx = 0.22 + Math.random() * 0.56;
       const ny = 0.18 + Math.random() * 0.26;
-      launchFirework(nx, ny, 1.35, wish.colorIdx, SHAPES[wish.colorIdx % SHAPES.length], wish);
+      spinCarousel(true); showBurstCaption(W / 2, H * 0.34, wish);
       addEnergy(8);
     }, 820);
   }
@@ -2638,7 +2844,7 @@ const HTML = `<!DOCTYPE html>
   const inspirations = [
     '新的一年，愿所有努力都有回响，所求皆如愿！',
     '把烦恼留在去年，带着风和自由奔向下一程。',
-    '希望身边爱的人都健康平安，一起看更多烟花。',
+    '希望身边爱的人都健康平安，一起坐旋转木马。',
     '今年也要勇敢一点，去想去的地方，见想见的人。'
   ];
   // 字数计数：留言 120 / 署名 12，接近上限变黄、到上限变红
@@ -2732,7 +2938,7 @@ const HTML = `<!DOCTYPE html>
     const colorIdx = Number(sel.value);
     const tag = sel.options[sel.selectedIndex].dataset.tag;
     const text = document.getElementById('msgInput').value.trim();
-    const capsule = true; // 我的天空和广场都全部锁住，零点打开
+    const capsule = true; // 我的旋转木马和广场都全部锁住，零点打开
     if (!text) return;
     try {
       const payload = { author, colorIdx, tag, text, capsule };
@@ -2746,7 +2952,7 @@ const HTML = `<!DOCTYPE html>
       await fetchWishes();
       renderRoomBoard();
       launchWishWithIgnition(wish);
-      celebrateFireworks(colorIdx);
+      celebrateCarousel(colorIdx);
       feedback('celebrate');
       setPendingPhoto('');
       document.getElementById('msgInput').value = '';
@@ -2755,9 +2961,9 @@ const HTML = `<!DOCTYPE html>
       document.body.classList.remove('keyboard-open', 'composer-open');
       renderProfile();
       if (currentRoom && !isCurrentUserOwner()) {
-        modalBox.innerHTML = '<h3>🎆 挂好了</h3><p>你的话已经挂在 ' + escapeHtml(roomOwnerName || 'TA') +
-          ' 的天空里，零点 TA 才能看到。</p>' +
-          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片天空</button>' +
+        modalBox.innerHTML = '<h3>🎠 挂好了</h3><p>你的话已经挂在 ' + escapeHtml(roomOwnerName || 'TA') +
+          ' 的旋转木马上，零点 TA 才能看到。</p>' +
+          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一座旋转木马</button>' +
           '<button id="againBtn">再留一句</button><button class="plain" id="doneBtn">就这样</button></div>';
         modalBg.classList.add('open');
         modalBox.querySelector('#doneBtn').onclick = closeModal;
@@ -2790,7 +2996,7 @@ const HTML = `<!DOCTYPE html>
         : (wish.hasPhoto ? '<p>📷 还带了一张照片，零点一起打开。</p>' : '')}
       <div class="modal-actions">
         <button id="likeBtn">✦ 点赞 (\${wish.likes || 0})</button>
-        <button id="replyFwBtn">放个烟花</button>
+        <button id="replyFwBtn">转一圈</button>
         \${locked ? '' : '<button class="primary" id="exportCardBtn">存成图片</button>'}
         \${canDelete ? '<button id="delWishBtn" style="color:#fda4af;">删除</button>' : ''}
         <button id="closeBtn">关闭</button>
@@ -2811,7 +3017,7 @@ const HTML = `<!DOCTYPE html>
       } catch (err) { showToast(err.message); }
     };
     modalBox.querySelector('#replyFwBtn').onclick = () => {
-      launchFirework(0.25 + Math.random() * 0.5, 0.22 + Math.random() * 0.25, 1.35, wish.colorIdx);
+      spinCarousel(false);
       closeModal();
     };
     const expBtn = modalBox.querySelector('#exportCardBtn');
@@ -2909,7 +3115,7 @@ const HTML = `<!DOCTYPE html>
     g.textAlign = 'center';
     g.fillStyle = '#94a3b8';
     g.font = '28px "PingFang SC", sans-serif';
-    g.fillText(currentRoom ? (roomOwnerName || 'TA') + ' 的天空' : '零点烟花 · 广场', w / 2, 1260);
+    g.fillText(currentRoom ? (roomOwnerName || 'TA') + ' 的旋转木马' : '零点旋转木马 · 广场', w / 2, 1260);
 
     const a = document.createElement('a');
     a.download = \`跨年贺卡-\${wish.author || '祝福'}.png\`;
@@ -2928,7 +3134,7 @@ const HTML = `<!DOCTYPE html>
       <p>
         \${m3} <strong>3 个朋友</strong>：灯亮<br/>
         \${m7} <strong>7 个朋友</strong>：飘雪<br/>
-        \${m12} <strong>12 个朋友</strong>：零点大烟花
+        \${m12} <strong>12 个朋友</strong>：零点旋转木马转起来
       </p>
       <div class="modal-actions">
         <button class="primary" id="msOkBtn">知道了</button>
@@ -2942,7 +3148,7 @@ const HTML = `<!DOCTYPE html>
     if (!currentRoom) {
       modalBox.innerHTML = \`
         <h3>主人码</h3>
-        <p>广场是大家的，没有主人。建一片自己的天空，就有主人码，换手机输码能找回。</p>
+        <p>广场是大家的，没有主人。建一座自己的旋转木马，就有主人码，换手机输码能找回。</p>
         <div class="modal-actions"><button class="primary" id="ownerCloseBtn">知道了</button></div>\`;
       modalBg.classList.add('open');
       modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
@@ -2952,7 +3158,7 @@ const HTML = `<!DOCTYPE html>
     modalBox.innerHTML = \`
       <h3>主人码</h3>
       <p>
-        \${roomOwnerName ? escapeHtml(roomOwnerName) + ' 的天空<br/>' : ''}
+        \${roomOwnerName ? escapeHtml(roomOwnerName) + ' 的旋转木马<br/>' : ''}
         \${code ? '这台手机能删留言' : '这台手机还不能删留言'}\${code ? '<br/>本机主人码：<strong>' + escapeHtml(code) + '</strong>' : ''}
       </p>
       <div class="row" style="margin-bottom:12px;">
@@ -2999,7 +3205,7 @@ const HTML = `<!DOCTYPE html>
     tabRoom.classList.add('active');
     tabSquare.classList.remove('active');
     roomBadge.style.display = 'inline';
-    roomBadge.textContent = roomOwnerName ? roomOwnerName + ' 的天空' : '我的天空';
+    roomBadge.textContent = roomOwnerName ? roomOwnerName + ' 的旋转木马' : '我的旋转木马';
     roomBoard.classList.add('show');
 
     const list = loadWishes();
@@ -3033,7 +3239,7 @@ const HTML = `<!DOCTYPE html>
         safeReplaceState('?room=' + encodeURIComponent(currentRoom));
       } else {
         viewMode = 'home'; renderProfile();
-        showToast('先写你的名字，建我的天空');
+        showToast('先写你的名字，建我的旋转木马');
         return;
       }
     }
@@ -3054,7 +3260,7 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('giveBtn').onclick = () => {
     document.getElementById('composerTitle').textContent =
       viewMode === 'room' && !isCurrentUserOwner()
-        ? '给 ' + (roomOwnerName || 'TA') + ' 留一句话' : '留一句话';
+        ? '给 ' + (roomOwnerName || 'TA') + ' 挂个祝福' : '留一句话';
     document.body.classList.add('composer-open');
     setTimeout(() => document.getElementById('msgInput').focus(), 60);
   };
@@ -3091,7 +3297,7 @@ const HTML = `<!DOCTYPE html>
   document.getElementById('soundToggleBtn').onclick = toggleSound;
   syncSoundBtns();
 
-  // 串门：输朋友房门号直达对方天空+小窝
+  // 串门：输朋友房门号直达对方旋转木马+小窝
   async function visitByDoor() {
     const input = document.getElementById('doorInput');
     const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -3106,7 +3312,7 @@ const HTML = `<!DOCTYPE html>
       safeReplaceState('?room=' + encodeURIComponent(d.id));
       input.value = '';
       await enterScope(true);
-      showToast('到 ' + (d.owner || 'TA') + ' 的天空了，留一句话吧');
+      showToast('到 ' + (d.owner || 'TA') + ' 的旋转木马了，挂个祝福吧');
     } catch (err) { showToast(err.message); }
   }
   document.getElementById('visitBtn').onclick = visitByDoor;
@@ -3117,7 +3323,7 @@ const HTML = `<!DOCTYPE html>
   // 小窝布置：房主一键换灯光风格
   document.querySelectorAll('#nestStyles button').forEach(btn => {
     btn.onclick = async () => {
-      if (!currentRoom || !isCurrentUserOwner()) { showToast('只有天空主人能布置小窝'); return; }
+      if (!currentRoom || !isCurrentUserOwner()) { showToast('只有旋转木马主人能布置小窝'); return; }
       try {
         const d = await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/nest', {
           method: 'POST',
@@ -3142,7 +3348,7 @@ const HTML = `<!DOCTYPE html>
     { type: 'tree', name: '小松树', icon: '🎄', phrase: '小松树挂满了愿望' },
     { type: 'table', name: '茶几', icon: '🍵', phrase: '茶几上备好了热茶' },
     { type: 'catbed', name: '猫窝', icon: '🐱', phrase: '小猫睡得正香' },
-    { type: 'curtain', name: '窗帘', icon: '🪟', phrase: '窗外烟花正好看' },
+    { type: 'curtain', name: '窗帘', icon: '🪟', phrase: '窗外彩灯正好看' },
     { type: 'chandelier', name: '吊灯', icon: '💡', phrase: '吊灯一亮，屋里就暖了' },
     { type: 'rug', name: '地毯', icon: '🧶', phrase: '地毯软软的，光脚也不冷' },
     { type: 'fireplace', name: '壁炉', icon: '🔥', phrase: '壁炉烧得旺旺的' }
@@ -3325,7 +3531,7 @@ const HTML = `<!DOCTYPE html>
     out += '<path d="M56 356 L18 520 M128 356 L108 520 M200 356 L200 520 M272 356 L292 520 M344 356 L382 520" stroke="rgba(70,40,18,0.2)" stroke-width="3.4"/>';
     out += '<path d="M20 400 q40 -6 80 0 M240 434 q50 -7 100 0 M60 472 q44 -6 88 0" stroke="rgba(255,220,170,0.25)" stroke-width="3" fill="none" stroke-linecap="round"/>';
     out += '<rect x="0" y="344" width="400" height="14" fill="#3c2f52"/><rect x="0" y="344" width="400" height="4" fill="rgba(255,240,214,0.35)"/>';
-    // 圆拱窗：窗外烟花月亮雪山
+    // 圆拱窗：窗外旋转木马月亮雪山
     out += '<path d="M136 202 V96 a64 64 0 0 1 128 0 V202Z" fill="#f5e6c8"/>';
     out += '<path d="M145 196 V98 a55 55 0 0 1 110 0 V196Z" fill="#101c44"/>';
     out += '<circle cx="166" cy="84" r="2.6" fill="#fff"/><circle cx="196" cy="66" r="2.1" fill="#fff"/><circle cx="240" cy="90" r="2.6" fill="#fff"/><circle cx="222" cy="158" r="2.1" fill="#fff"/><circle cx="162" cy="150" r="2.1" fill="#fff"/><circle cx="186" cy="120" r="1.8" fill="#fff"/>';
@@ -3377,7 +3583,7 @@ const HTML = `<!DOCTYPE html>
     document.getElementById('decorateBtn').style.display = owner ? '' : 'none';
     if (!owner) document.getElementById('furnitureBar').classList.remove('open');
     document.getElementById('roomGiveBtn').textContent = owner
-      ? '我也留一句话' : '给 ' + (roomOwnerName || 'TA') + ' 留一句话';
+      ? '我也挂个祝福' : '给 ' + (roomOwnerName || 'TA') + ' 挂个祝福';
     document.querySelectorAll('#furnitureGrid button').forEach(function (b) {
       b.classList.toggle('on', !!furnitureItem(b.dataset.type));
     });
@@ -3386,7 +3592,7 @@ const HTML = `<!DOCTYPE html>
     });
   }
   function openNestRoom() {
-    if (viewMode !== 'room' || !currentRoom) { showToast('先建好天空，就能进小窝了'); return; }
+    if (viewMode !== 'room' || !currentRoom) { showToast('先建好旋转木马，就能进小窝了'); return; }
     document.getElementById('nestRoom').classList.add('open');
     renderNestRoom();
     feedback('tap');
@@ -3417,7 +3623,7 @@ const HTML = `<!DOCTYPE html>
     }
   }
   function toggleFurniture(type) {
-    if (!isCurrentUserOwner()) { showToast('只有天空主人能布置小窝'); return; }
+    if (!isCurrentUserOwner()) { showToast('只有旋转木马主人能布置小窝'); return; }
     const cat = FURNITURE_CATALOG.filter(function (x) { return x.type === type; })[0];
     let next;
     if (furnitureItem(type)) {
@@ -3439,7 +3645,7 @@ const HTML = `<!DOCTYPE html>
     if (type === 'lamp') {
       lampOn = !lampOn;
       feedback('tap');
-      showToast(lampOn ? '台灯亮了' : '台灯关了，看窗外烟花');
+      showToast(lampOn ? '台灯亮了' : '台灯关了，看窗外旋转木马');
       renderNestRoom();
       return;
     }
@@ -3489,14 +3695,14 @@ const HTML = `<!DOCTYPE html>
     cdEl.textContent = d > 0 ? \`\${d}天 \${h}:\${m}:\${s}\` : \`\${h}:\${m}:\${s}\`;
     const hero = document.getElementById('heroCountdown');
     if (hero) {
-      hero.textContent = diff <= 0 ? '🎆 零点到了，话都打开了'
+      hero.textContent = diff <= 0 ? '🎠 零点到了，祝福都打开了'
         : '🔒 1月1日零点一起拆开 · 还有 ' + d + ' 天 ' + h + ':' + m + ':' + s;
     }
   }
   tickCountdown();
   setInterval(tickCountdown, 1000);
 
-  if (currentRoom && storedOwnerCode()) lsSet('ny_last_room', currentRoom); // 只记自己的天空，串门不覆盖
+  if (currentRoom && storedOwnerCode()) lsSet('ny_last_room', currentRoom); // 只记自己的旋转木马，串门不覆盖
   window.__bootOk = true;
   var __bf = document.getElementById('bootFallback');
   if (__bf) __bf.style.display = 'none';
