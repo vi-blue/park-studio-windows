@@ -1,4 +1,4 @@
-// 零点烟花 v3 · 个人夜空主页（对标圣诞树留言小程序）+ 跨年广场（Cloudflare Workers 单文件版）
+// 零点烟花 v3.3 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
 // 界面来自 Gemini 版（广场/私密房间双模式、canvas 烟花、能量条、贺卡导出），
 // 数据全部走服务器 KV：留言跨手机同步，时间胶囊与私密房间留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
@@ -88,7 +88,7 @@ async function getRoom(env, id, now) {
   const raw = await env.MESSAGES.get('room:' + id);
   if (raw) return JSON.parse(raw);
   if (id !== SQUARE_ID) return null;
-  const room = { id: SQUARE_ID, owner: '跨年广场', created: now, square: true };
+  const room = { id: SQUARE_ID, owner: '广场', created: now, square: true };
   await env.MESSAGES.put('room:' + SQUARE_ID, JSON.stringify(room));
   for (let i = 0; i < SQUARE_SEED.length; i++) {
     const s = SQUARE_SEED[i];
@@ -593,8 +593,18 @@ const HTML = `<!DOCTYPE html>
       outline: none;
     }
 
-    input#authorInput { width: 96px; }
-    input#msgInput { flex: 1 1 175px; }
+    .input-wrap { position: relative; display: inline-flex; }
+    .input-wrap.author-wrap { flex: 0 0 auto; }
+    .input-wrap.msg-wrap { flex: 1 1 175px; }
+    input#authorInput { width: 96px; padding-right: 34px; }
+    input#msgInput { flex: 1; width: 100%; padding-right: 52px; }
+    .char-count {
+      position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+      font-size: 10px; color: var(--muted); pointer-events: none;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .char-count.warn { color: #fbbf24; }
+    .char-count.full { color: #fb7185; font-weight: 600; }
 
     button {
       cursor: pointer;
@@ -747,6 +757,57 @@ const HTML = `<!DOCTYPE html>
     #bootFallback button { margin-top: 20px; padding: 13px 26px; font-size: 16px; border-radius: 14px; border: none;
       background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff; font-weight: 600; }
     #bootErrorMsg { color: #94a3b8; font-size: 12px; margin-top: 14px; word-break: break-all; }
+
+    /* ===== v3.3 极简：每屏一个主要动作 ===== */
+    .topbar { display: none; top: 52px; }
+    body.more-open .topbar { display: flex; }
+    #moreBtn { position: fixed; top: 12px; right: 12px; z-index: 13; padding: 6px 12px;
+      border-radius: 999px; background: rgba(13,20,44,0.55); border: 1px solid var(--border);
+      color: var(--muted); font-size: 12px; }
+    #profileHero { top: 9vh; }
+    #profileHero h1 { font-size: clamp(32px, 9vw, 46px); }
+    #heroCountdown { font-size: 16px; }
+    #heroCount { font-size: 15px; padding: 6px 18px; }
+    #heroMilestone { font-size: 14px; }
+    #homeCreate { margin-top: 26px; gap: 14px; }
+    #homeCreate input { width: min(340px, 88vw); font-size: 19px; padding: 17px; border-radius: 16px; }
+    #homeCreateBtn { width: min(340px, 88vw); padding: 19px; font-size: 21px; border-radius: 16px; font-weight: 700; }
+    #homeHint { font-size: 15px; color: #e2e8f0; text-shadow: 0 1px 10px rgba(0,0,0,0.9); }
+    #squareEntry { font-size: 12px; opacity: 0.75; }
+    .steps { display: none; }
+    .dual-btns { flex-direction: column; gap: 8px; }
+    .dual-btns button { width: 100%; border-radius: 16px; }
+    .dual-btns button.main-action { padding: 19px 6px; font-size: 21px; font-weight: 700; }
+    .dual-btns button.sub-action { padding: 11px 6px; font-size: 15px; font-weight: 400;
+      background: rgba(255,255,255,0.08); }
+    #posterSmall { background: none; border: none; color: var(--muted); font-size: 13px;
+      text-decoration: underline; padding: 4px; display: none; }
+    body.is-owner #posterSmall { display: block; }
+    body.view-room .room-board { display: none !important; top: auto; bottom: 190px; max-height: 34vh; }
+    body.view-room.who-open .room-board { display: flex !important; }
+    .composer { padding: 16px; border-radius: 20px; }
+    .composer .row { flex-direction: column; align-items: stretch; gap: 10px; }
+    .input-wrap.msg-wrap, .input-wrap.author-wrap { flex: none; width: 100%; }
+    textarea#msgInput { width: 100%; min-height: 96px; font-size: 19px; line-height: 1.5;
+      padding: 14px 56px 14px 14px; border-radius: 14px; resize: none; font-family: inherit;
+      color: var(--text); border: 1px solid var(--border); background: rgba(2,6,23,0.62); outline: none; }
+    input#authorInput { width: 100%; font-size: 16px; padding: 13px 48px 13px 14px; border-radius: 14px; }
+    .char-count { font-size: 13px; right: 12px; }
+    textarea#msgInput + .char-count { top: auto; bottom: 12px; transform: none; }
+    #submitBtn { width: 100%; padding: 18px; font-size: 21px; font-weight: 700; border-radius: 16px; }
+    #composerTitle { font-size: 19px; font-weight: 700; margin-bottom: 12px; }
+    .composer-tools { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .small-link { background: none; border: none; color: var(--muted); font-size: 13px;
+      text-decoration: underline; padding: 4px 2px; }
+    #colorSelect { display: none; font-size: 15px; padding: 10px; }
+    #colorSelect.show { display: block; }
+    .modal-box h3 { font-size: 22px; }
+    .modal-box p { font-size: 16px; }
+    .modal-actions { flex-direction: column; align-items: stretch; }
+    .modal-actions button { padding: 15px; font-size: 17px; border-radius: 14px; }
+    .modal-actions button.primary { font-size: 19px; font-weight: 700; padding: 18px; }
+    .modal-actions button.plain { background: none; border: none; color: var(--muted);
+      font-size: 14px; text-decoration: underline; padding: 6px; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -768,39 +829,38 @@ const HTML = `<!DOCTYPE html>
   <canvas id="sky"></canvas>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
-  <div id="bigFwBadge">🎆 零点大烟花已解锁预告</div>
+  <div id="bigFwBadge">🎆 12 个朋友集齐了，零点有大烟花</div>
   <div id="ornamentLayer"></div>
-  <div id="emptySky">夜空还空着<br/>邀请朋友来挂第一枚烟花吧</div>
+  <div id="emptySky">还没有人来<br/>把链接发给朋友，让他们留一句话</div>
   <header id="profileHero">
     <h1 id="heroTitle">零点烟花</h1>
     <div id="heroCountdown">1月1日 00:00 一起绽放</div>
     <div><span id="heroCount">已收到 0 枚烟花</span></div>
     <div id="heroMilestone"></div>
     <div id="homeCreate">
-      <input id="homeNameInput" type="text" maxlength="12" placeholder="输入你的名字，如：小明" />
-      <button id="homeCreateBtn" class="primary">建我的零点夜空</button>
-      <button id="squareEntry">先去跨年广场看看 →</button>
+      <div id="homeHint">朋友给你留的话，零点一起打开</div>
+      <input id="homeNameInput" type="text" maxlength="12" placeholder="你的名字" />
+      <button id="homeCreateBtn" class="primary">建我的夜空</button>
+      <button id="squareEntry">去广场看看</button>
     </div>
   </header>
   <div id="bottomPanel">
-    <div class="steps">
-      <div><b>① 建一片夜空</b>10 秒生成专属链接</div>
-      <div><b>② 朋友挂烟花</b>留言封存，只露署名</div>
-      <div><b>③ 零点一起绽放</b>1月1日 00:00 打开</div>
-    </div>
     <div class="dual-btns" id="dualBtns">
-      <button id="giveBtn" class="primary">给 TA 放一枚烟花</button>
-      <button id="inviteBtn">邀请朋友来挂烟花</button>
+      <button id="giveBtn" class="primary main-action">给 TA 留一句话</button>
+      <button id="inviteBtn" class="sub-action">邀请朋友</button>
+      <button id="whoBtn" class="sub-action" style="display:none;">看谁来过</button>
+      <button id="posterSmall">发海报邀请</button>
     </div>
   </div>
 
   <div id="stage-layer"></div>
 
+  <button id="moreBtn">更多</button>
   <div class="topbar">
     <div class="group-pill">
       <div class="mode-switch">
-        <button class="mode-btn active" id="tabSquare">🎆 跨年广场</button>
-        <button class="mode-btn" id="tabRoom">🔒 私密房间</button>
+        <button class="mode-btn active" id="tabSquare">广场</button>
+        <button class="mode-btn" id="tabRoom">我的夜空</button>
       </div>
       <span id="roomBadge" style="color:#fde68a; display:none;"></span>
       <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的夜空</button>
@@ -813,7 +873,7 @@ const HTML = `<!DOCTYPE html>
         <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
         <span id="energyPct">35%</span>
       </div>
-      <button id="milestoneBtn" style="padding:4px 8px; font-size:11px;">里程碑</button>
+      <button id="milestoneBtn" style="padding:4px 8px; font-size:11px;">还差几个</button>
       <button id="ownerBtn" style="padding:4px 8px; font-size:11px;">主人码</button>
       <button id="soundBtn" style="padding:4px 8px; font-size:11px;">🔊</button>
     </div>
@@ -823,29 +883,33 @@ const HTML = `<!DOCTYPE html>
   <div class="toast" id="toast"></div>
 
   <div class="launcher-dock" id="launcherDock">
-    <div class="slot" id="slot0"><span class="warhead"></span><span class="slot-label">槽位 1 待装填</span></div>
-    <div class="slot" id="slot1"><span class="warhead"></span><span class="slot-label">槽位 2 待装填</span></div>
+    <div class="slot" id="slot0"><span class="warhead"></span><span class="slot-label">等一句话</span></div>
+    <div class="slot" id="slot1"><span class="warhead"></span><span class="slot-label">等一句话</span></div>
   </div>
 
   <form class="composer" id="wishForm">
+    <div id="composerTitle">留一句话</div>
     <div class="row">
-      <input id="authorInput" type="text" maxlength="12" placeholder="署名(可空)" />
-      <select id="colorSelect" title="烟花颜色与挂饰风格">
-        <option value="0" data-hex="#fbbf24" data-tag="暴富金星">🟡 暴富金星</option>
-        <option value="1" data-hex="#f472b6" data-tag="浪漫粉樱">🩷 浪漫粉樱</option>
-        <option value="2" data-hex="#38bdf8" data-tag="晴空蔚蓝">🩵 晴空蔚蓝</option>
-        <option value="3" data-hex="#34d399" data-tag="平安翡翠">💚 平安翡翠</option>
-      </select>
-      <input id="msgInput" type="text" maxlength="120" placeholder="写下跨年祝福，装填进发射架并点燃升空..." required />
-      <button type="button" id="inspireBtn" title="随机祝福">🎲</button>
-      <button type="submit" class="primary">装填并点燃</button>
+      <span class="input-wrap msg-wrap"><textarea id="msgInput" maxlength="120" placeholder="写一句话，零点 TA 才能看到" required></textarea><span class="char-count" id="msgCount">0/120</span></span>
+      <span class="input-wrap author-wrap"><input id="authorInput" type="text" maxlength="12" placeholder="你的名字（不写也行）" /><span class="char-count" id="authorCount">0/12</span></span>
+      <button type="submit" class="primary" id="submitBtn">挂上去</button>
     </div>
     <div class="subrow">
-      <label class="check-inline">
+      <label class="check-inline" id="capsuleLabel">
         <input type="checkbox" id="capsuleCheck" />
-        <span>封存到零点解锁（时间胶囊）</span>
+        <span>零点再打开（不勾马上能看）</span>
       </label>
-      <span id="chargeText">💡 点击或长按夜空发射烟花</span>
+      <span class="composer-tools">
+        <button type="button" class="small-link" id="inspireBtn">没想好？帮我想一句</button>
+        <button type="button" class="small-link" id="colorToggle">换个颜色</button>
+        <select id="colorSelect" title="烟花颜色">
+          <option value="0" data-hex="#fbbf24" data-tag="暴富金星">🟡 金色</option>
+          <option value="1" data-hex="#f472b6" data-tag="浪漫粉樱">🩷 粉色</option>
+          <option value="2" data-hex="#38bdf8" data-tag="晴空蔚蓝">🩵 蓝色</option>
+          <option value="3" data-hex="#34d399" data-tag="平安翡翠">💚 绿色</option>
+        </select>
+      </span>
+      <span id="chargeText" style="display:none;"></span>
     </div>
   </form>
 
@@ -961,8 +1025,12 @@ const HTML = `<!DOCTYPE html>
   }
   function syncCapsuleUI() {
     const cap = document.getElementById('capsuleCheck');
-    if (currentRoom) { cap.checked = true; cap.disabled = true; }
-    else { cap.disabled = false; cap.checked = false; }
+    const label = document.getElementById('capsuleLabel');
+    if (currentRoom) { cap.checked = true; cap.disabled = true; label.style.display = 'none'; }
+    else { cap.disabled = false; cap.checked = false; label.style.display = ''; }
+    // 颜色默认随机选好，不用用户选
+    const sel = document.getElementById('colorSelect');
+    sel.value = String(Math.floor(Math.random() * 4));
   }
   async function enterScope(launch) {
     syncCapsuleUI();
@@ -984,10 +1052,10 @@ const HTML = `<!DOCTYPE html>
   // ===== v3 个人夜空主页 =====
   function daysLeft() { return Math.max(0, Math.ceil((APP_CONFIG.unlockTimestamp - Date.now()) / 86400000)); }
   function milestoneText(count) {
-    if (count >= 12) return '🎆 已集齐 12 枚，零点大烟花预告已解锁！';
-    if (count >= 7) return '❄️ 夜空正在飘雪，再来 ' + (12 - count) + ' 枚解锁零点大烟花';
-    if (count >= 3) return '🏙️ 城市灯光已点亮，再来 ' + (7 - count) + ' 枚夜空飘雪';
-    return '再来 ' + (3 - count) + ' 枚点亮城市灯光 · 7 枚飘雪 · 12 枚大烟花';
+    if (count >= 12) return '🎆 12 个朋友集齐了，零点有大烟花';
+    if (count >= 7) return '❄️ 正在飘雪，再来 ' + (12 - count) + ' 个朋友，零点有大烟花';
+    if (count >= 3) return '🏙️ 灯亮了，再来 ' + (7 - count) + ' 个朋友就飘雪';
+    return '再来 ' + (3 - count) + ' 个朋友，灯就亮了';
   }
   function hashPos(id, idx) {
     let h = 0; const str = String(id || idx);
@@ -1025,23 +1093,50 @@ const HTML = `<!DOCTYPE html>
     const cnt = document.getElementById('heroCount');
     const ms = document.getElementById('heroMilestone');
     const d = daysLeft();
-    cd.textContent = serverUnlocked ? '🎆 已绽放，留言全部打开了'
-      : '1月1日 00:00 一起绽放 · 还有 ' + d + ' 天';
+    cd.textContent = serverUnlocked ? '🎆 零点到了，话都打开了'
+      : '1月1日零点打开 · 还有 ' + d + ' 天';
+    const giveBtn = document.getElementById('giveBtn');
+    const inviteBtn = document.getElementById('inviteBtn');
+    const whoBtn = document.getElementById('whoBtn');
+    const owner = viewMode === 'room' && isCurrentUserOwner();
+    document.body.classList.toggle('is-owner', owner);
     if (viewMode === 'home') {
-      title.textContent = '你的零点夜空';
-      cnt.textContent = '朋友的话封存进烟花，零点一起打开';
-      ms.textContent = '满 3 枚点亮城市灯光 · 7 枚飘雪 · 12 枚大烟花';
+      title.textContent = '你的夜空';
+      cnt.textContent = '朋友给你留的话，零点一起打开';
+      ms.textContent = '';
       document.getElementById('dualBtns').style.display = 'none';
     } else if (viewMode === 'room') {
-      title.textContent = (roomOwnerName || 'TA') + ' 的零点夜空';
-      cnt.textContent = '已收到 ' + roomCount + ' 枚烟花';
+      title.textContent = (roomOwnerName || 'TA') + ' 的夜空';
+      cnt.textContent = roomCount ? '已经有 ' + roomCount + ' 个朋友来过' : '还没有人来过';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
-      document.getElementById('giveBtn').textContent = '给 ' + (roomOwnerName || 'TA') + ' 放一枚烟花';
+      if (owner) {
+        // 房主：主按钮邀请朋友，次按钮看谁来过
+        inviteBtn.textContent = '邀请朋友';
+        inviteBtn.className = 'primary main-action';
+        inviteBtn.style.order = '1';
+        whoBtn.style.display = ''; whoBtn.style.order = '2';
+        giveBtn.textContent = '我也留一句话';
+        giveBtn.className = 'sub-action'; giveBtn.style.order = '3';
+      } else {
+        // 访客：主按钮留一句话
+        giveBtn.textContent = '给 ' + (roomOwnerName || 'TA') + ' 留一句话';
+        giveBtn.className = 'primary main-action';
+        giveBtn.style.order = '1';
+        inviteBtn.textContent = '我也要一片夜空';
+        inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
+        whoBtn.style.display = 'none';
+      }
     } else {
-      title.textContent = '跨年广场';
-      cnt.textContent = '广场已有 ' + roomCount + ' 枚烟花';
+      title.textContent = '广场';
+      cnt.textContent = '这里已经有 ' + roomCount + ' 句话';
       ms.textContent = milestoneText(roomCount);
+      document.getElementById('dualBtns').style.display = 'flex';
+      giveBtn.textContent = '留一句话';
+      giveBtn.className = 'primary main-action'; giveBtn.style.order = '1';
+      inviteBtn.textContent = '建我的夜空';
+      inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
+      whoBtn.style.display = 'none';
     }
     document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
     document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
@@ -1095,21 +1190,21 @@ const HTML = `<!DOCTYPE html>
       });
       g.textAlign = 'center';
       g.fillStyle = '#f8fafc'; g.font = 'bold 76px "PingFang SC", sans-serif';
-      g.fillText((roomOwnerName || '我') + ' 的零点夜空', w / 2, 640);
+      g.fillText((roomOwnerName || '我') + ' 的夜空', w / 2, 640);
       g.fillStyle = '#fde68a'; g.font = '40px "PingFang SC", sans-serif';
-      g.fillText('来给我挂一枚烟花吧', w / 2, 716);
+      g.fillText('来给我留一句话', w / 2, 716);
       g.fillStyle = '#cbd5e1'; g.font = '34px "PingFang SC", sans-serif';
-      g.fillText('留言封存到零点 · 还有 ' + daysLeft() + ' 天一起绽放', w / 2, 782);
-      g.fillText('已收到 ' + roomCount + ' 枚烟花', w / 2, 836);
+      g.fillText('零点打开 · 还有 ' + daysLeft() + ' 天', w / 2, 782);
+      g.fillText('已经有 ' + roomCount + ' 个朋友来过', w / 2, 836);
       const link = roomLink();
       const finish = (qrOk) => {
         if (!qrOk) {
           g.fillStyle = '#f8fafc'; g.font = '32px "PingFang SC", sans-serif';
-          g.fillText('打开链接来挂烟花：', w / 2, 1010);
+          g.fillText('打开链接留一句话：', w / 2, 1010);
           g.font = '30px monospace'; g.fillText(link, w / 2, 1070);
         }
         g.fillStyle = '#94a3b8'; g.font = '28px "PingFang SC", sans-serif';
-        g.fillText('零点烟花 · 1月1日 00:00 一起绽放', w / 2, 1330);
+        g.fillText('零点烟花 · 1月1日零点打开', w / 2, 1330);
         resolve(c.toDataURL('image/png'));
       };
       const img = new Image();
@@ -1126,17 +1221,17 @@ const HTML = `<!DOCTYPE html>
   async function openInvite() {
     if (!currentRoom) { showToast('先建一片自己的夜空再邀请朋友'); return; }
     const link = roomLink();
-    modalBox.innerHTML = '<h3>邀请朋友来挂烟花</h3><p>把链接或海报发到微信群/朋友圈，朋友的留言会封存进烟花，只露署名，零点一起打开。</p>' +
+    modalBox.innerHTML = '<h3>邀请朋友</h3><p>把链接发给朋友。他们留的话你零点才能看到。</p>' +
       '<div class="row" style="margin-bottom:12px;"><input id="inviteLinkInput" readonly value="' + escapeHtml(link) + '" style="flex:1;" /></div>' +
       '<div id="posterSlot"><p style="color:#94a3b8;">海报生成中…</p></div>' +
-      '<div class="modal-actions"><button class="primary" id="copyInviteBtn">复制邀请链接</button>' +
-      '<button id="dlPosterBtn">保存海报</button><button id="inviteCloseBtn">关闭</button></div>';
+      '<div class="modal-actions"><button class="primary" id="copyInviteBtn">复制链接</button>' +
+      '<button id="dlPosterBtn">保存海报</button><button class="plain" id="inviteCloseBtn">关闭</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#inviteCloseBtn').onclick = closeModal;
     modalBox.querySelector('#copyInviteBtn').onclick = () => copyText(link, '链接已复制，发给朋友吧');
     const dataUrl = await drawPoster();
     const slot = modalBox.querySelector('#posterSlot');
-    if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="分享海报" /><p style="font-size:12px;color:#94a3b8;">长按海报可保存发朋友圈</p>';
+    if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="分享海报" /><p style="font-size:12px;color:#94a3b8;">长按图片保存，发朋友圈</p>';
     const dl = modalBox.querySelector('#dlPosterBtn');
     if (dl) dl.onclick = () => {
       const a = document.createElement('a');
@@ -1157,12 +1252,12 @@ const HTML = `<!DOCTYPE html>
     safeReplaceState('?room=' + encodeURIComponent(d.id));
     document.body.classList.remove('composer-open');
     await enterScope(false);
-    modalBox.innerHTML = '<h3>' + escapeHtml(owner) + ' 的零点夜空建好了</h3>' +
-      '<p>把链接或海报发给朋友，他们的留言封存进烟花，只露署名，2027 年 1 月 1 日零点一起打开。<br/><br/>' +
-      '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图或复制保存好，换手机靠它找回管理，丢了找不回。</p>' +
-      '<div class="modal-actions"><button class="primary" id="copyLinkBtn">复制邀请链接</button>' +
-      '<button id="posterBtn2">生成分享海报</button><button id="copyOwnerBtn">复制主人码</button>' +
-      '<button id="createCloseBtn">开始</button></div>';
+    modalBox.innerHTML = '<h3>建好了</h3>' +
+      '<p>把链接发给朋友。他们留的话，你零点才能看到。<br/><br/>' +
+      '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图存好。换手机要用它，丢了找不回。</p>' +
+      '<div class="modal-actions"><button class="primary" id="copyLinkBtn">复制链接，发给朋友</button>' +
+      '<button id="posterBtn2">发海报邀请</button><button id="copyOwnerBtn">复制主人码</button>' +
+      '<button class="plain" id="createCloseBtn">先看看我的夜空</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#createCloseBtn').onclick = closeModal;
     modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(roomLink(), '链接已复制，发给朋友吧');
@@ -1320,7 +1415,7 @@ const HTML = `<!DOCTYPE html>
     energy += delta;
     if (energy >= 100) {
       energy = 20;
-      showToast('✨ 全员能量满格！触发盛大烟花齐放！');
+      showToast('🎆 烟花齐放');
       for (let i = 0; i < 12; i++) {
         setTimeout(() => {
           launchFirework(0.15 + Math.random() * 0.7, 0.16 + Math.random() * 0.3, 1.45);
@@ -1347,7 +1442,7 @@ const HTML = `<!DOCTYPE html>
     launchFirework(pressNorm.nx, pressNorm.ny, power);
     addEnergy(4 * power);
     pressNorm = null;
-    chargeText.textContent = '💡 点击或长按夜空发射烟花';
+    
   });
 
   function loop(now = 0) {
@@ -1357,7 +1452,7 @@ const HTML = `<!DOCTYPE html>
 
     if (pressNorm) {
       const held = Math.min((performance.now() - pressStart) / 650, 1.2);
-      chargeText.textContent = \`⚡ 蓄力倍率 \${(1 + held * 0.85).toFixed(1)}x\`;
+      
     }
 
     for (const s of stars) {
@@ -1410,7 +1505,7 @@ const HTML = `<!DOCTYPE html>
     cap.style.left = \`\${clampedX}px\`;
     cap.style.top = \`\${clampedY}px\`;
     const label = isCapsuleLocked(wish)
-      ? \`🔒 \${wish.tag} · 零点解锁\`
+      ? \`🔒 零点打开\`
       : \`✦ \${wish.author || '匿名'}：\${wish.text}\`;
     cap.textContent = label;
     document.body.appendChild(cap);
@@ -1426,7 +1521,7 @@ const HTML = `<!DOCTYPE html>
     el.style.setProperty('--drift', \`\${(Math.random() - 0.5) * 130}px\`);
     el.style.setProperty('--dur', \`\${16 + Math.random() * 7}s\`);
 
-    const bodyText = locked ? '🔒 零点解锁的时间胶囊，戳开看看悬念' : escapeHtml(wish.text);
+    const bodyText = locked ? '🔒 零点打开' : escapeHtml(wish.text);
     el.innerHTML = \`
       <div class="wish-meta">
         <span>#\${escapeHtml(wish.tag)}</span>
@@ -1435,7 +1530,7 @@ const HTML = `<!DOCTYPE html>
       <div>\${bodyText}</div>
       <div class="wish-foot">
         <span>✦ \${wish.likes || 0}</span>
-        <span>\${currentRoom ? '私密房间' : '跨年广场'}</span>
+        <span>\${currentRoom ? '零点打开' : '广场'}</span>
       </div>
     \`;
     el.addEventListener('click', () => openWishModal(wish.id));
@@ -1456,13 +1551,13 @@ const HTML = `<!DOCTYPE html>
 
     setTimeout(() => {
       slot.classList.add('igniting');
-      slot.querySelector('.slot-label').textContent = '🔥 引线点燃中...';
+      slot.querySelector('.slot-label').textContent = '点火中…';
       playFuse();
     }, 280);
 
     setTimeout(() => {
       slot.classList.remove('loaded', 'igniting');
-      slot.querySelector('.slot-label').textContent = \`槽位 \${((slotCursor - 1) % 2) + 1} 待装填\`;
+      slot.querySelector('.slot-label').textContent = \`槽位 \${((slotCursor - 1) % 2) + 1} 等一句话\`;
       const nx = 0.22 + Math.random() * 0.56;
       const ny = 0.18 + Math.random() * 0.26;
       launchFirework(nx, ny, 1.35, wish.colorIdx, SHAPES[wish.colorIdx % SHAPES.length], wish);
@@ -1476,8 +1571,27 @@ const HTML = `<!DOCTYPE html>
     '希望身边爱的人都健康平安，一起看更多烟花。',
     '今年也要勇敢一点，去想去的地方，见想见的人。'
   ];
+  // 字数计数：留言 120 / 署名 12，接近上限变黄、到上限变红
+  function bindCharCount(inputId, countId, max, warnAt) {
+    const input = document.getElementById(inputId);
+    const counter = document.getElementById(countId);
+    if (!input || !counter) return function () {};
+    function update() {
+      const n = input.value.length;
+      counter.textContent = n + '/' + max;
+      counter.classList.toggle('full', n >= max);
+      counter.classList.toggle('warn', n >= warnAt && n < max);
+    }
+    input.addEventListener('input', update);
+    update();
+    return update;
+  }
+  const updateMsgCount = bindCharCount('msgInput', 'msgCount', 120, 100);
+  const updateAuthorCount = bindCharCount('authorInput', 'authorCount', 12, 10);
+
   document.getElementById('inspireBtn').addEventListener('click', () => {
     document.getElementById('msgInput').value = inspirations[Math.floor(Math.random() * inspirations.length)];
+    updateMsgCount();
   });
 
   document.getElementById('wishForm').addEventListener('submit', async (e) => {
@@ -1500,14 +1614,15 @@ const HTML = `<!DOCTYPE html>
       renderRoomBoard();
       launchWishWithIgnition(wish);
       document.getElementById('msgInput').value = '';
+      updateMsgCount();
       if (!currentRoom) document.getElementById('capsuleCheck').checked = false;
       document.body.classList.remove('keyboard-open', 'composer-open');
       renderProfile();
       if (currentRoom && !isCurrentUserOwner()) {
-        modalBox.innerHTML = '<h3>🎆 挂好了！</h3><p>你的烟花已挂在 ' + escapeHtml(roomOwnerName || 'TA') +
-          ' 的夜空里，留言封存到零点，只露你的署名。<br/><br/>你也建一片自己的夜空，让朋友来给你挂，零点一起拆。</p>' +
-          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片自己的夜空</button>' +
-          '<button id="againBtn">再放一枚</button><button id="doneBtn">回到夜空</button></div>';
+        modalBox.innerHTML = '<h3>🎆 挂好了</h3><p>你的话已经挂在 ' + escapeHtml(roomOwnerName || 'TA') +
+          ' 的夜空里，零点 TA 才能看到。</p>' +
+          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片夜空</button>' +
+          '<button id="againBtn">再留一句</button><button class="plain" id="doneBtn">就这样</button></div>';
         modalBg.classList.add('open');
         modalBox.querySelector('#doneBtn').onclick = closeModal;
         modalBox.querySelector('#againBtn').onclick = () => { closeModal(); document.body.classList.add('composer-open'); document.getElementById('msgInput').focus(); };
@@ -1515,7 +1630,7 @@ const HTML = `<!DOCTYPE html>
           try { await createMySky(author === '匿名好友' ? '' : author); }
           catch (err) { showToast(err.message); }
         };
-      } else if (currentRoom) showToast('已封存进烟花，零点一起打开');
+      } else if (currentRoom) showToast('挂好了，零点打开');
     } catch (err) { showToast(err.message); }
   });
 
@@ -1534,11 +1649,11 @@ const HTML = `<!DOCTYPE html>
 
     modalBox.innerHTML = \`
       <div style="font-size:12px; color:#fde68a;">#\${escapeHtml(wish.tag)} · \${escapeHtml(wish.author || '匿名旅人')}</div>
-      <p>\${locked ? '🔒 这是一封零点时间胶囊，跨年零点后才会解锁真实内容。' : escapeHtml(wish.text)}</p>
+      <p>\${locked ? '🔒 这句话零点才能看到。' : escapeHtml(wish.text)}</p>
       <div class="modal-actions">
         <button id="likeBtn">✦ 点赞 (\${wish.likes || 0})</button>
-        <button id="replyFwBtn">放烟花回应</button>
-        \${locked ? '' : '<button class="primary" id="exportCardBtn">导出贺卡 PNG</button>'}
+        <button id="replyFwBtn">放个烟花</button>
+        \${locked ? '' : '<button class="primary" id="exportCardBtn">存成图片</button>'}
         \${canDelete ? '<button id="delWishBtn" style="color:#fda4af;">删除</button>' : ''}
         <button id="closeBtn">关闭</button>
       </div>
@@ -1571,7 +1686,7 @@ const HTML = `<!DOCTYPE html>
         });
         await fetchWishes();
         renderRoomBoard(); renderProfile();
-        showToast('已删除该条留言');
+        showToast('删掉了');
         closeModal();
       } catch (err) { showToast(err.message); }
     };
@@ -1656,7 +1771,7 @@ const HTML = `<!DOCTYPE html>
     g.textAlign = 'center';
     g.fillStyle = '#94a3b8';
     g.font = '28px "PingFang SC", sans-serif';
-    g.fillText(currentRoom ? \`私密夜空 · \${currentRoom}\` : '零点烟花 · 跨年广场', w / 2, 1260);
+    g.fillText(currentRoom ? (roomOwnerName || 'TA') + ' 的夜空' : '零点烟花 · 广场', w / 2, 1260);
 
     const a = document.createElement('a');
     a.download = \`跨年贺卡-\${wish.author || '祝福'}.png\`;
@@ -1671,11 +1786,11 @@ const HTML = `<!DOCTYPE html>
     const m7 = count >= 7 ? '✅' : '⬜';
     const m12 = count >= 12 ? '✅' : '⬜';
     modalBox.innerHTML = \`
-      <h3>夜空收集里程碑（当前 \${count} 条）</h3>
+      <h3>已经有 \${count} 个朋友来过</h3>
       <p>
-        \${m3} <strong>3 份祝福</strong>：彩灯点亮<br/>
-        \${m7} <strong>7 份祝福</strong>：夜空飘雪氛围<br/>
-        \${m12} <strong>12 份祝福</strong>：满天星光齐放
+        \${m3} <strong>3 个朋友</strong>：灯亮<br/>
+        \${m7} <strong>7 个朋友</strong>：飘雪<br/>
+        \${m12} <strong>12 个朋友</strong>：零点大烟花
       </p>
       <div class="modal-actions">
         <button class="primary" id="msOkBtn">知道了</button>
@@ -1689,7 +1804,7 @@ const HTML = `<!DOCTYPE html>
     if (!currentRoom) {
       modalBox.innerHTML = \`
         <h3>主人码</h3>
-        <p>跨年广场是公共的，没有主人。点「建我的房间」建一片自己的私密夜空，建房时会生成专属主人码，换手机输码就能找回管理（删留言）。</p>
+        <p>广场是大家的，没有主人。建一片自己的夜空，就有主人码，换手机输码能找回。</p>
         <div class="modal-actions"><button class="primary" id="ownerCloseBtn">知道了</button></div>\`;
       modalBg.classList.add('open');
       modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
@@ -1697,13 +1812,13 @@ const HTML = `<!DOCTYPE html>
     }
     const code = storedOwnerCode();
     modalBox.innerHTML = \`
-      <h3>夜空主人码（换设备找回管理）</h3>
+      <h3>主人码</h3>
       <p>
-        房间：\${escapeHtml(currentRoom)}\${roomOwnerName ? ' · ' + escapeHtml(roomOwnerName) + ' 的夜空' : ''}<br/>
-        管理状态：\${code ? '已激活（可删除留言）' : '未激活'}\${code ? '<br/>本机主人码：<strong>' + escapeHtml(code) + '</strong>' : ''}
+        \${roomOwnerName ? escapeHtml(roomOwnerName) + ' 的夜空<br/>' : ''}
+        \${code ? '这台手机能删留言' : '这台手机还不能删留言'}\${code ? '<br/>本机主人码：<strong>' + escapeHtml(code) + '</strong>' : ''}
       </p>
       <div class="row" style="margin-bottom:12px;">
-        <input id="recoverCodeInput" type="text" maxlength="16" placeholder="输入主人码找回权限" style="flex:1;" />
+        <input id="recoverCodeInput" type="text" maxlength="16" placeholder="输入主人码" style="flex:1;" />
         <button id="recoverBtn">找回</button>
       </div>
       <div class="modal-actions">
@@ -1724,7 +1839,7 @@ const HTML = `<!DOCTYPE html>
           body: JSON.stringify({ code: val })
         });
         lsSet('ny_owner_code_' + currentRoom, val);
-        showToast('已找回夜空主人管理权限');
+        showToast('找回来了，这台手机能删留言了');
         closeModal();
       } catch (err) { showToast(err.message); }
     };
@@ -1746,16 +1861,16 @@ const HTML = `<!DOCTYPE html>
     tabRoom.classList.add('active');
     tabSquare.classList.remove('active');
     roomBadge.style.display = 'inline';
-    roomBadge.textContent = '房间：' + (roomOwnerName ? roomOwnerName + ' 的夜空 · ' : '') + currentRoom;
+    roomBadge.textContent = roomOwnerName ? roomOwnerName + ' 的夜空' : '我的夜空';
     roomBoard.classList.add('show');
 
     const list = loadWishes();
-    roomBoard.innerHTML = \`<div style="font-size:12px; color:#fde68a; font-weight:600;">本房间全部留言（\${list.length}）</div>\` +
+    roomBoard.innerHTML = \`<div style="font-size:15px; color:#fde68a; font-weight:600;">谁来过（\${list.length} 个）</div>\` +
       list.map(w => {
         const locked = isCapsuleLocked(w);
         return \`<div class="room-item" data-id="\${w.id}">
           <div style="color:#cbd5e1; margin-bottom:2px;">\${escapeHtml(w.author || '匿名')} · #\${escapeHtml(w.tag)} · ✦ \${w.likes || 0}</div>
-          <div>\${locked ? '🔒 零点解锁时间胶囊' : escapeHtml(w.text)}</div>
+          <div>\${locked ? '🔒 零点打开' : escapeHtml(w.text)}</div>
         </div>\`;
       }).join('');
     roomBoard.querySelectorAll('.room-item').forEach(item => {
@@ -1768,7 +1883,7 @@ const HTML = `<!DOCTYPE html>
     document.body.classList.remove('composer-open');
     safeReplaceState(location.pathname);
     enterScope(true);
-    showToast('已切回跨年广场');
+    showToast('到广场了');
   };
 
   tabRoom.onclick = () => {
@@ -1779,12 +1894,12 @@ const HTML = `<!DOCTYPE html>
         safeReplaceState('?room=' + encodeURIComponent(currentRoom));
       } else {
         viewMode = 'home'; renderProfile();
-        showToast('先输入名字，建一片自己的夜空');
+        showToast('先写你的名字');
         return;
       }
     }
     enterScope(true);
-    showToast('私密房间的留言全部封存，零点一起打开');
+    showToast('朋友的话零点才能看到');
   };
 
   document.getElementById('createRoomBtn').onclick = async () => {
@@ -1798,10 +1913,34 @@ const HTML = `<!DOCTYPE html>
   };
   document.getElementById('squareEntry').onclick = () => tabSquare.onclick();
   document.getElementById('giveBtn').onclick = () => {
+    document.getElementById('composerTitle').textContent =
+      viewMode === 'room' && !isCurrentUserOwner()
+        ? '给 ' + (roomOwnerName || 'TA') + ' 留一句话' : '留一句话';
     document.body.classList.add('composer-open');
     setTimeout(() => document.getElementById('msgInput').focus(), 60);
   };
-  document.getElementById('inviteBtn').onclick = openInvite;
+  document.getElementById('inviteBtn').onclick = async () => {
+    if (viewMode === 'room' && isCurrentUserOwner()) {
+      await copyText(roomLink(), '链接复制好了，发给朋友吧');
+    } else if (viewMode === 'room') {
+      const name = document.getElementById('authorInput').value.trim();
+      try { await createMySky(name); } catch (err) { showToast(err.message); }
+    } else {
+      viewMode = 'home'; currentRoom = null;
+      safeReplaceState(location.pathname);
+      renderProfile();
+      document.getElementById('homeNameInput').focus();
+    }
+  };
+  document.getElementById('whoBtn').onclick = () => {
+    document.body.classList.toggle('who-open');
+    renderRoomBoard();
+  };
+  document.getElementById('posterSmall').onclick = openInvite;
+  document.getElementById('moreBtn').onclick = () => document.body.classList.toggle('more-open');
+  document.getElementById('colorToggle').onclick = () => {
+    document.getElementById('colorSelect').classList.toggle('show');
+  };
 
   document.getElementById('soundBtn').onclick = (e) => {
     soundOn = !soundOn;
