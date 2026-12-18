@@ -287,13 +287,15 @@ small{color:#ffce68;font:12px Georgia;letter-spacing:4px}
 h1,h2{font-family:"Songti SC","STSong","SimSun",serif;margin:4px 0 10px;line-height:1.25;overflow-wrap:anywhere}
 h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing:.12em;text-indent:.12em;text-shadow:0 2px 3px rgba(43,10,80,.55),0 4px 14px rgba(43,10,80,.45)}
 #sound{position:absolute;right:15px;top:calc(16px + env(safe-area-inset-top));border:1px solid rgba(255,206,104,.55);border-radius:50%;width:34px;height:34px;font:22px Georgia}
+#soundTip{position:absolute;right:55px;top:calc(21px + env(safe-area-inset-top));padding:4px 8px;border-radius:999px;background:rgba(52,16,96,.58);border:1px solid rgba(255,182,213,.5);color:#fff8e7;font-size:11px;line-height:1.35;white-space:nowrap;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #clock{display:inline-block;font-size:13px;letter-spacing:.06em;color:#fff8e7;line-height:34px;padding:0 18px;border-radius:999px;background:rgba(52,16,96,.55);border:1px solid rgba(255,182,213,.55);box-shadow:inset 0 1px 0 rgba(255,248,231,.14),0 3px 12px rgba(43,10,80,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap}
 #clock b{color:#ffce68;font:700 18px Georgia,"Times New Roman",serif;margin:0 3px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(255,180,60,.35)}
 #scene{position:relative;margin:-40px 0 0;height:clamp(400px,calc(100svh - 220px),810px);min-height:134vw;min-height:min(134vw,724px);overflow:hidden;background:linear-gradient(180deg,#6d28c9,#341060 82%);flex-grow:1}
 #tree,#veil,#sky,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 49%}
-#tree{transform:translateY(-17%)}
+#snowExt{position:absolute;left:0;right:0;bottom:0;height:calc(65% - min(76.5vw,413.1px));background:linear-gradient(180deg,#ffffff 0%,#f4f7ff 28%,#d9c7f5 62%,#341060 100%);pointer-events:none}
+#tree{transform:translateY(-14%)}
 #tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
-#veil{background:linear-gradient(#4b1d9e,transparent 19%,transparent calc(100% - 58px),#341060 calc(100% - 46px));pointer-events:none}
+#veil{background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
 #sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;bottom:8px;left:50%;translate:-50% 0;margin-left:0;white-space:nowrap;border-radius:8px;border:2px solid #7a311b;box-shadow:0 4px 0 #572510,0 5px 14px #160d0f99,inset 0 0 0 1px #fff1ae;background:repeating-linear-gradient(176deg,#efb86e,#ffdb98 7px,#faca87 9px);color:#702912;font-weight:bold;padding:6px 18px}
 @supports not (translate:-50% 0){#sign{transform:translateX(-50%)}}
 #sign b{font: bold 21px Georgia;color:#bf1621}
@@ -332,7 +334,7 @@ footer{position:relative;padding:0 17px calc(12px + env(safe-area-inset-bottom))
 #steps{font-size:13px;margin:0 0 13px;color:#fff8e7}#steps i{font:italic 16px Georgia;color:#ffce68;margin:0 4px}
 .actions{display:flex;gap:10px}.btn{display:block;flex:1;border-radius:16px;padding:14px 4px;background:linear-gradient(#fff8e7,#ffe9bd);color:#a31d14;font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,206,104,.65),0 4px 10px rgba(43,10,80,.38);font-size:clamp(14px,3.9vw,17px)}
 .red{background:linear-gradient(#f04e7d,#c21847);color:#fff8e7}.link{text-decoration:underline;text-underline-offset:4px;padding:8px 5px;font-size:13px}
-#hint{font-size:12px;color:rgba(255,248,231,.62);margin:10px 0 0}
+#hint{position:absolute;left:12px;top:48px;z-index:6;max-width:148px;margin:0;padding:7px 9px;border-radius:12px;background:rgba(52,16,96,.46);border:1px solid rgba(255,182,213,.42);color:rgba(255,248,231,.9);font-size:11px;line-height:1.45;text-align:left;pointer-events:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #shade{position:fixed;inset:0;background:rgba(38,10,74,.78);z-index:5;display:flex;align-items:center;justify-content:center;padding:16px}
 section{width:100%;max-width:400px;max-height:90vh;max-height:90dvh;overflow:auto;background:#fff8e7;color:#3d2266;padding:25px 20px 20px;border-radius:22px;box-shadow:inset 0 0 0 4px rgba(255,206,104,.55);text-align:center}
 section .btn{width:100%;margin:14px 0 3px}#close{float:right;font-size:23px;line-height:26px;width:28px}
@@ -345,15 +347,14 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 @media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake,#sky{display:none}}
 </style></head><body>
 <main>
-<header><small>✦　零点 · 2027　✦</small><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
+<header><small>✦　零点 · 2027　✦</small><span id="soundTip">点这里打开音乐</span><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
 <h1 id="title">我的新年树</h1><div id="clock">正在对时…</div></header>
-<div id="scene"><img id="tree" fetchpriority="high" decoding="async" src="/assets/tree.webp?v=72" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
+<div id="scene"><div id="snowExt" aria-hidden="true"></div><img id="tree" fetchpriority="high" decoding="async" src="/assets/tree.webp?v=72" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
-<button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
+<button id="sign">已收到 <b id="count">0</b> 份祝福　›</button><p id="hint">满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦</p></div>
 <footer><div id="steps"><i>1</i>给树起名　›　<i>2</i>好友送祝福　›　<i>3</i>零点拆开</div>
 <div class="actions"><button id="primary" class="btn">给新年树起个名字</button><button id="invite" class="btn red">邀请朋友送祝福</button></div>
 <button class="link" id="mine" hidden>我也要一棵</button>
-<p id="hint">满 3 个，树开始热闹了 · 满 7 个，挂了大半棵 · 满 12 个，快挂满啦</p>
 <button class="link" id="recover" hidden>我是树主，输入主人码</button>
 <p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></footer>
 </main>
@@ -434,7 +435,7 @@ function tick(){
     refresh().finally(()=>setTimeout(()=>checking=false,5000));
   }
 }
-function audioIcon(){$('sound').textContent=sound?'♫':'♫̸';$('sound').setAttribute('aria-pressed',String(sound))}
+function audioIcon(){$('sound').textContent=sound?'♫':'♫̸';$('sound').setAttribute('aria-pressed',String(sound));$('soundTip').hidden=sound}
 function ring(){
   if(navigator.vibrate)navigator.vibrate(30);
   if(!sound)return;
@@ -489,18 +490,20 @@ function fitTags(){
   const unit=Math.min(w/390,h/590,1.35)*(nodes.size>48 ? .76 : nodes.size>24 ? .86 : 1);
   tags.style.setProperty('--unit',unit+'px');
   tags.style.setProperty('--plate',Math.min(w*.126,unit*58)+'px');
+  const ext=$('snowExt');if(ext)ext.style.height=Math.max(0,h-((h-ih)*.49+ih-h*.14))+'px';
   nodes.forEach(el=>{
     const m=el.slotInfo;
     // Exact object-fit:cover mapping (object-position:center 49%,
-    // artwork shifted up 17% of scene height, leaving a solid
-    // deep-purple extension below it: the whole picture (pets
-    // included) ends above the sign plaque and footer buttons,
-    // which sit in that pure-colour strip; anchors shift with it):
+    // artwork shifted up 14% of scene height, leaving a white
+    // snow-gradient extension below it: the whole picture (pets
+    // included) ends above the footer buttons; anchors shift
+    // with it, and the extension height is set to the exact
+    // strip below the picture so its white top meets the snow):
     // slot percentages are artwork percentages, so the rope top
     // lands on the same branch pixel at every scene size. No
     // compression or clamping that would pull it off the branch.
     const x=(w-iw)/2+iw*m.x/100;
-    const y=(h-ih)*.49+ih*m.y/100-h*.17;
+    const y=(h-ih)*.49+ih*m.y/100-h*.14;
     el.style.left=x+'px';el.style.top=y+'px';
     el.style.setProperty('--label-shift',Math.max(78-x,Math.min(0,w-x-78))+'px');
   });
@@ -809,7 +812,7 @@ bind('make',async()=>{
     if(img&&img.complete&&img.naturalWidth){
       try{
         const iw=img.naturalWidth,ih=img.naturalHeight,scale=Math.max(W/iw,H/ih);
-        const dw=iw*scale,dh=ih*scale,dx=(W-dw)/2,dy=(H-dh)*.49-H*.17;
+        const dw=iw*scale,dh=ih*scale,dx=(W-dw)/2,dy=(H-dh)*.49-H*.14;
         mg.drawImage(img,dx,dy,dw,dh);
         const data=mg.getImageData(0,0,W,H),px=data.data;
         for(let y=0;y<H;y++){
