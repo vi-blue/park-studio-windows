@@ -259,11 +259,11 @@ button:disabled{opacity:.65}button:active{transform:scale(.97)}[hidden]{display:
 main{position:relative;max-width:540px;margin:auto;text-align:center;overflow:hidden;background:linear-gradient(#121e38,#50121b);min-height:100vh;min-height:100svh;display:flex;flex-direction:column;box-shadow:0 0 100px #0009}
 header{padding:calc(17px + env(safe-area-inset-top)) 12px 0;position:relative;z-index:2;background:linear-gradient(#111a32 65%,transparent)}
 small{color:#f7ca88;font:12px Georgia;letter-spacing:4px}
-h1,h2{font-family:"Songti SC",SimSun,serif;margin:4px 0 10px;line-height:1.25;overflow-wrap:anywhere}
-h1{font-size:clamp(28px,8vw,39px);letter-spacing:3px;text-shadow:0 2px 10px #100916}
+h1,h2{font-family:"Songti SC","STSong","SimSun",serif;margin:4px 0 10px;line-height:1.25;overflow-wrap:anywhere}
+h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing:.12em;text-indent:.12em;text-shadow:0 2px 3px rgba(16,9,22,.55),0 4px 14px rgba(16,9,22,.45)}
 #sound{position:absolute;right:15px;top:calc(16px + env(safe-area-inset-top));border:1px solid #ffda975e;border-radius:50%;width:34px;height:34px;font:22px Georgia}
-#clock{display:inline-block;font-size:13px;line-height:32px;padding:0 14px;border-radius:24px;background:#17192bea;border:1px solid #d7a76485;white-space:nowrap}
-#clock b{color:#ffce68;font: bold 17px Georgia;margin:0 3px;font-variant-numeric:tabular-nums}
+#clock{display:inline-block;font-size:13px;letter-spacing:.06em;color:#fff3d6;line-height:34px;padding:0 18px;border-radius:999px;background:rgba(23,18,38,.55);border:1px solid rgba(255,240,205,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 3px 12px rgba(10,6,20,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);white-space:nowrap}
+#clock b{color:#ffce68;font:700 18px Georgia,"Times New Roman",serif;margin:0 3px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(255,180,60,.35)}
 #scene{position:relative;margin:-40px 0 -24px;height:clamp(400px,calc(100svh - 220px),810px);min-height:104vw;min-height:min(104vw,560px);overflow:hidden;background:linear-gradient(130deg,#16203b,#793b36,#16203b);flex-grow:1}
 #tree,#veil,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 49%}
 #tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
