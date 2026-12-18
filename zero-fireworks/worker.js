@@ -67,8 +67,11 @@ async function put(kv,key,value,options){
     await kv.put(key,value,options);
   }
 }
+function clientIp(req){
+  return req.headers.get('CF-Connecting-IP')||req.headers.get('x-forwarded-for')?.split(',')[0].trim()||'unknown';
+}
 async function rate(req,kv,action){
-  const ip=req.headers.get('CF-Connecting-IP')||req.headers.get('x-forwarded-for')?.split(',')[0].trim()||'unknown';
+  const ip=clientIp(req);
   const key=['rl',ip,action,Math.floor(Date.now()/3600000)].join(':');
   await serial(key,async()=>{
     const count=Number(await kv.get(key)||0);
@@ -180,16 +183,23 @@ async function route(req,env){
     }
     if(add){
       const author=clean(data.author,12,'匿名好友'),text=clean(data.text,120),pic=photoData(data.photo);
+      // One blessing per user per tree: KV marker keyed by hashed IP.
+      // Cleared when the owner deletes that blessing, so they can re-hang.
+      const giver=await hash(clientIp(req));
+      const blessedKey='blessed:'+id+':'+giver;
+      const prior=await kv.get(blessedKey);
+      check(!prior||!room.msgIds.includes(prior),'你已经给这棵树挂过祝福啦，一棵树只能挂一份',409);
       check(room.msgCount<200,'这棵树已经挂满了',409);
       check(!pic||room.photoCount<50,'照片已经满 50 张啦，可以只写文字',409);
       const msgId=hex(random(12));
-      const msg={id:msgId,author,text,color:['#bf1621','#b97a12','#24304d','#a31d14'][random(1)[0]%4],createdAt:Date.now(),hasPhoto:!!pic};
+      const msg={id:msgId,author,text,giver,color:['#bf1621','#b97a12','#24304d','#a31d14'][random(1)[0]%4],createdAt:Date.now(),hasPhoto:!!pic};
       if(pic) await put(kv,pk+msgId,pic.data.buffer,{metadata:{type:pic.type}});
       await put(kv,mk+msgId,JSON.stringify(msg));
       room.msgIds.push(msgId);
       room.msgCount=room.msgIds.length;
       if(pic) room.photoCount++;
       await put(kv,rk,JSON.stringify(room));
+      await put(kv,blessedKey,msgId);
       return json({message:visible(msg,open),msgCount:room.msgCount,photoCount:room.photoCount},201);
     }
     if(del || (get && photo && action==='messages')){
@@ -202,7 +212,7 @@ async function route(req,env){
         room.msgCount=room.msgIds.length;
         if(msg.hasPhoto) room.photoCount--;
         await put(kv,rk,JSON.stringify(room));
-        await Promise.all([kv.delete(mk+mid),kv.delete(pk+mid)]);
+        await Promise.all([kv.delete(mk+mid),kv.delete(pk+mid),...(msg.giver?[kv.delete('blessed:'+id+':'+msg.giver)]:[])]);
         return json({ok:true,msgCount:room.msgCount,photoCount:room.photoCount});
       }
       const file=await kv.getWithMetadata(pk+mid,'arrayBuffer');
@@ -331,7 +341,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 @media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake,#sky{display:none}}
 </style></head><body>
 <main>
-<header><small>✦　零点 · 2027　✦</small><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
+<header><small>✦　零点 · 2027　✦</small><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="auto"></audio>
 <h1 id="title">我的新年树</h1><div id="clock">正在对时…</div></header>
 <div id="scene"><img id="tree" src="/assets/tree.webp?v=55" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
@@ -365,6 +375,8 @@ const successGuide=${successGuide.toString()};
 const $=id=>document.getElementById(id), unlock=Date.parse('2026-12-31T16:00:00Z');
 function read(k){try{return localStorage.getItem('ld27:'+k)}catch(e){return null}}
 function save(k,v){try{localStorage.setItem('ld27:'+k,v)}catch(e){say('浏览器不能保存记录，请保管好链接和主人码')}}
+function forget(k){try{localStorage.removeItem('ld27:'+k)}catch(e){}}
+function hasBlessed(){return !!(id&&read('blessed:'+id))}
 let timer,offset=0,visitor=new URLSearchParams(location.search).has('room');
 let id=visitor?new URLSearchParams(location.search).get('room'):read('room');
 if(visitor&&read('room')===id)visitor=false;
@@ -373,12 +385,13 @@ const path=()=>'/api/rooms/'+id;
 const link=()=>'https://go.lingdian2027.top/?room='+id;
 function say(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function show(box,title){
+  if(sound)bgmSync();
   $('heading').textContent=title;
   document.querySelectorAll('section>div').forEach(el=>el.hidden=el.id!==box);
   $('shade').hidden=false;$('close').hidden=box==='codeBox';
   document.querySelector('section').scrollTop=0;
 }
-function close(){$('shade').hidden=true;$('code').textContent=''}
+function close(){$('shade').hidden=true;$('code').textContent='';if(sound)bgmSync()}
 $('close').onclick=$('back').onclick=close;
 async function api(url,method='GET',data,auth){
   const headers={'Content-Type':'application/json'};
@@ -431,9 +444,13 @@ function ring(){
     });
   }catch(e){}
 }
-function bgmSync(){const b=$('bgm');if(!b)return;b.volume=.55;if(sound)b.play().catch(()=>{});else b.pause()}
+function bgmSync(){const b=$('bgm');if(!b)return;b.loop=true;b.volume=.55;if(sound){if(b.paused)b.play().catch(()=>{})}else b.pause()}
 $('sound').onclick=()=>{sound=!sound;save('sound',sound?'on':'off');audioIcon();bgmSync();ring()};
-document.addEventListener('pointerdown',()=>{if(sound)bgmSync()},{once:true});
+// Background music loops across every view (dialogs, poster, visitor page):
+// any interaction or view switch re-asserts playback while sound is on.
+document.addEventListener('pointerdown',()=>{if(sound)bgmSync()});
+$('bgm').addEventListener('pause',()=>{setTimeout(()=>{if(sound&&!document.hidden)bgmSync()},60)});
+$('bgm').addEventListener('ended',()=>{if(sound)bgmSync()});
 document.addEventListener('visibilitychange',()=>{const b=$('bgm');if(!b)return;if(document.hidden)b.pause();else if(sound)bgmSync()});
 function dot(cls,x,y){
   const d=document.createElement('i');d.className=cls;d.style.left=x+'%';d.style.top=y+'%';$('fx').appendChild(d);return d;
@@ -533,8 +550,10 @@ function ornaments(mode){
 function render(mode){
   $('title').textContent=visitor?room.name+' 的新年树':'我的新年树';
   // 树主只负责取名建树和邀请朋友，不给自己的树留言；访客才写祝福。
-  $('primary').textContent=visitor?'给 TA 挂个祝福':'给新年树起个名字';
-  $('primary').className=visitor?'btn red':'btn';
+  const blessed=visitor&&hasBlessed();
+  $('primary').textContent=blessed?'你已经挂过祝福啦':visitor?'给 TA 挂个祝福':'给新年树起个名字';
+  $('primary').className=visitor&&!blessed?'btn red':'btn';
+  $('primary').disabled=blessed;
   $('primary').hidden=!visitor&&!!id;
   $('invite').hidden=visitor;$('steps').hidden=visitor;$('recover').hidden=!id;
   const ownRoom=read('room');
@@ -557,7 +576,10 @@ async function refresh(){
     if(id){
       const value=await api(path());
       if(id!==old)return;
-      room=value;render('snapshot');
+      room=value;
+      const marked=read('blessed:'+id),markedAt=Number(read('blessedAt:'+id)||0);
+      if(marked&&marked!=='1'&&Date.now()-markedAt>120000&&!room.messages.some(m=>m.id===marked)){forget('blessed:'+id);forget('blessedAt:'+id)}
+      render('snapshot');
       if(!$('shade').hidden&&!$('listBox').hidden)list();
     }else{
       const info=await api('/api/health');room.unlocked=info.now>=unlock;
@@ -567,6 +589,7 @@ async function refresh(){
 function start(){$('name').value='';show('nameBox','给新年树起个名字')}
 function wish(){
   if(!visitor)return id?share():start();
+  if(hasBlessed())return say('你已经挂过祝福啦，一棵树只能挂一份');
   $('privacy').textContent=room.unlocked?'持链接的朋友都能看到留言和照片':'北京时间 1 月 1 日零点后，持链接的朋友都能看到留言和照片';
   show('editBox','给 TA 挂个祝福');
 }
@@ -640,7 +663,13 @@ bind('send',async()=>{
     audio.resume();
   }catch(e){}
   const target=id;
-  const r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo});
+  let r;
+  try{r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo})}
+  catch(e){
+    if(/已经.*挂过祝福/.test(e.message||'')){save('blessed:'+target,'1');close();render()}
+    throw e;
+  }
+  save('blessed:'+target,r.message.id);save('blessedAt:'+target,String(Date.now()));
   if(target!==id)return;
   room.messages=room.messages.filter(m=>m.id!==r.message.id).concat(r.message);room.msgCount=r.msgCount;
   $('words').value=$('author').value='';$('words').oninput();clearPic();
