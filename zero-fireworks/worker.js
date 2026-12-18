@@ -1,6 +1,6 @@
-// 零点烟花 v4 · 跨年留言（Cloudflare Workers 单文件版）
-// 视觉：暖白纸面、衬线标题、砖红一色、等宽数字。留言是纸条，烟花只留细线放射图。
-// 数据全部走服务器 KV：留言跨手机同步，封存留言零点前服务端不下发正文。API 与 v3 完全一致。
+// 零点烟花 v3 · 个人夜空主页（对标圣诞树留言小程序）+ 跨年广场（Cloudflare Workers 单文件版）
+// 界面来自 Gemini 版（广场/私密房间双模式、canvas 烟花、能量条、贺卡导出），
+// 数据全部走服务器 KV：留言跨手机同步，时间胶囊与私密房间留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
 // 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
 
@@ -8,13 +8,13 @@ const DEFAULT_UNLOCK = '2026-12-31T16:00:00.000Z'; // 北京时间 2027-01-01 00
 const SQUARE_ID = 'square';
 const MAX_MESSAGES = 200;      // 私密房间上限
 const MAX_SQUARE = 500;        // 广场上限
-const TAGS = ['砖红', '墨色', '灰线', '米纸'];
+const TAGS = ['暴富金星', '浪漫粉樱', '晴空蔚蓝', '平安翡翠'];
 const BLOCKED = ['刷单', '赌博', '博彩', '色情', '裸聊', '代开发票', '办证', '网贷', '兼职日结', '加我微信', '加微信赚钱', 'http://', 'https://', 'www.'];
 const SQUARE_SEED = [
-  { author: '星河', colorIdx: 0, tag: '砖红', text: '新的一年，愿望都落地。', likes: 9, capsule: false },
-  { author: '晚风', colorIdx: 3, tag: '米纸', text: '身边的人都健康平安，就够了。', likes: 14, capsule: false },
-  { author: '匿名好友', colorIdx: 1, tag: '墨色', text: '零点见。这句先封存。', likes: 5, capsule: true },
-  { author: '远行客', colorIdx: 2, tag: '灰线', text: '遗憾留在去年。明年见。', likes: 7, capsule: false }
+  { author: '星河', colorIdx: 0, tag: '暴富金星', text: '祝大家新的一年所求皆如愿，财源滚滚！', likes: 9, capsule: false },
+  { author: '晚风', colorIdx: 3, tag: '平安翡翠', text: '愿身边每一个在意的人都健康平安、岁岁欢愉。', likes: 14, capsule: false },
+  { author: '匿名好友', colorIdx: 1, tag: '浪漫粉樱', text: '零点见，准备好一起拆愿望了吗？', likes: 5, capsule: true },
+  { author: '远行客', colorIdx: 2, tag: '晴空蔚蓝', text: '把遗憾留在昨天，去追下一场海边的日出。', likes: 7, capsule: false }
 ];
 
 function unlockAt(env) {
@@ -144,7 +144,7 @@ async function handleApi(request, env, url) {
   // GET /api/rooms/:id  读房间/广场（胶囊与私密留言零点前不返回内容）
   if (request.method === 'GET' && parts.length === 3 && parts[1] === 'rooms') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这一页不存在，链接可能抄错了' }, 404);
+    if (!room) return json({ error: '这片夜空不存在，链接可能抄错了' }, 404);
     const messages = (await listMessages(env, room.id)).map(m => pubMessage(m, unlocked));
     const count = messages.length;
     const nextMilestone = [3, 7, 12].find(t => count < t) || null;
@@ -154,7 +154,7 @@ async function handleApi(request, env, url) {
   // POST /api/rooms/:id/messages  留言（私密房间一律封存到零点；广场尊重胶囊勾选）
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这一页不存在，链接可能抄错了' }, 404);
+    if (!room) return json({ error: '这片夜空不存在，链接可能抄错了' }, 404);
     if (!(await rateLimit(env, request, 'msg', 30))) return json({ error: '留言太频繁了，歇一会儿再来' }, 429);
     const body = await readJson(request);
     const author = clean(body.author != null ? body.author : body.from, 12) || '匿名好友';
@@ -166,7 +166,7 @@ async function handleApi(request, env, url) {
     if (!text) return json({ error: '先写一句话再封存' }, 400);
     if (hasBlocked(author) || hasBlocked(text)) return json({ error: '内容里有不能用的词，改一下再发' }, 400);
     const existing = await listMessages(env, parts[2]);
-    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这一页已经收满了' }, 400);
+    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这片夜空已经挂满了' }, 400);
     const msg = {
       id: randId(10), from: author, author, color: colorIdx, colorIdx, tag, text,
       capsule, likes: 0, created: now
@@ -191,7 +191,7 @@ async function handleApi(request, env, url) {
   if (request.method === 'POST' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'owner' && parts[4] === 'verify') {
     if (!(await rateLimit(env, request, 'verify', 30))) return json({ error: '试太多次了，稍后再试' }, 429);
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这一页不存在' }, 404);
+    if (!room) return json({ error: '这片夜空不存在' }, 404);
     const body = await readJson(request);
     if (!(await ownerCodeOk(room, body.code))) return json({ ok: false, error: '主人码不对' }, 403);
     return json({ ok: true });
@@ -200,9 +200,9 @@ async function handleApi(request, env, url) {
   // DELETE /api/rooms/:id/messages/:mid  主人删留言（带主人码；广场无主人，不可删）
   if (request.method === 'DELETE' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这一页不存在' }, 404);
+    if (!room) return json({ error: '这片夜空不存在' }, 404);
     const code = request.headers.get('x-owner-code') || '';
-    if (!(await ownerCodeOk(room, code))) return json({ error: '只有这一页的主人能删留言' }, 403);
+    if (!(await ownerCodeOk(room, code))) return json({ error: '只有夜空主人能删留言' }, 403);
     await env.MESSAGES.delete('msg:' + parts[2] + ':' + parts[4]);
     return json({ ok: true });
   }
@@ -223,791 +223,1526 @@ export default {
 const HTML = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>零点烟花 · 跨年留言</title>
-<style>
-  :root{
-    --paper:#F9F8F6; --paper2:#F4F3EF; --ink:#1A1A1A; --ink2:#5C5A55;
-    --line:#E5E5E5; --line2:#D8D5CE; --accent:#B84A39;
-    --serif:"Songti SC","STSong","Noto Serif SC","SimSun",serif;
-    --sans:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
-    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html{-webkit-text-size-adjust:100%}
-  body{
-    background:var(--paper);color:var(--ink);font-family:var(--sans);
-    font-size:15px;line-height:1.7;
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
-  }
-  .wrap{max-width:880px;margin:0 auto;padding:0 20px 120px}
-  a{color:var(--ink);text-decoration:none}
-  button{font-family:inherit;cursor:pointer}
-  .mono{font-family:var(--mono)}
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>零点烟花 · 我的零点夜空</title>
+  <style>
+    :root {
+      --bg-top: #040714;
+      --bg-mid: #0e1736;
+      --bg-bot: #191838;
+      --glass: rgba(13, 20, 44, 0.72);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #fbbf24;
+      --pink: #f472b6;
+      --bottom-offset: 14px;
+    }
 
-  /* 页眉 */
-  header{border-bottom:1px solid var(--ink);padding:18px 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-  .brand{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.14em}
-  .brand small{display:block;font-family:var(--mono);font-size:10px;font-weight:400;letter-spacing:.22em;color:var(--ink2);margin-top:2px}
-  .headnav{display:flex;gap:18px;font-size:13px;color:var(--ink2)}
-  .headnav button{background:none;border:0;font-size:13px;color:var(--ink2);padding:2px 0;border-bottom:1px solid transparent}
-  .headnav button.on{color:var(--ink);border-bottom-color:var(--accent)}
-  .headnav button:hover{color:var(--accent)}
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
-  /* 标题区：左对齐，非对称 */
-  .masthead{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;padding:44px 0 28px;border-bottom:1px solid var(--line)}
-  .kicker{font-family:var(--mono);font-size:11px;letter-spacing:.24em;color:var(--accent);margin-bottom:14px}
-  h1{font-family:var(--serif);font-size:44px;line-height:1.18;font-weight:700;letter-spacing:.01em}
-  .lede{margin-top:16px;color:var(--ink2);max-width:34em;font-size:15px}
-  .burst{width:104px;height:104px;flex:none}
-  .burst line{stroke:var(--ink);stroke-width:1}
-  .burst .r{stroke:var(--accent)}
-  .burst circle{fill:var(--accent)}
+    body {
+      min-height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 50% 18%, #1d2b5e 0%, var(--bg-mid) 52%, var(--bg-top) 100%);
+      user-select: none;
+    }
 
-  /* 倒计时与计数：等宽数字，细线分隔 */
-  .figures{display:grid;grid-template-columns:1.4fr 1fr 1fr;border-bottom:1px solid var(--line)}
-  .fig{padding:18px 18px 16px 0}
-  .fig + .fig{border-left:1px solid var(--line);padding-left:18px}
-  .fig .lab{font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--ink2)}
-  .fig .num{font-family:var(--mono);font-size:27px;line-height:1.3;margin-top:4px;white-space:nowrap}
-  .fig .sub{font-size:12px;color:var(--ink2)}
+    canvas#sky {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: crosshair;
+      touch-action: none;
+    }
 
-  /* 里程碑刻度 */
-  .scale{padding:20px 0 6px}
-  .scale .track{position:relative;height:1px;background:var(--line2);margin:26px 2px 10px}
-  .scale .fill{position:absolute;left:0;top:0;height:1px;background:var(--accent);width:0}
-  .scale .mark{position:absolute;top:-4px;width:1px;height:9px;background:var(--ink2)}
-  .scale .mark span{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:11px;color:var(--ink2);white-space:nowrap}
-  .scale .mark.hit{background:var(--accent)}
-  .scale .mark.hit span{color:var(--accent)}
-  .scale p{font-size:13px;color:var(--ink2)}
+    #stage-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+    }
 
-  /* 建页表单（首页） */
-  .create{display:grid;grid-template-columns:1fr 1.2fr;gap:32px;padding:34px 0;border-bottom:1px solid var(--line)}
-  .create h2,.section h2{font-family:var(--serif);font-size:24px;font-weight:700;line-height:1.3}
-  .create p{color:var(--ink2);font-size:14px;margin-top:10px}
-  label.lab{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--ink2);margin:0 0 8px}
-  input[type=text],textarea,select{
-    width:100%;background:#fff;border:1px solid var(--line2);border-radius:2px;
-    padding:12px 14px;font-size:15px;font-family:inherit;color:var(--ink);line-height:1.6;
-  }
-  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--ink)}
-  .btn{
-    display:inline-block;background:var(--ink);color:var(--paper);border:1px solid var(--ink);
-    border-radius:2px;padding:13px 26px;font-size:15px;line-height:1.2;
-  }
-  .btn:hover{background:var(--accent);border-color:var(--accent)}
-  .btn.ghost{background:transparent;color:var(--ink)}
-  .btn.ghost:hover{color:var(--accent);border-color:var(--accent);background:transparent}
-  .btn:disabled{opacity:.45;cursor:default}
-  .create .btn{margin-top:16px;width:100%}
-  .altlink{margin-top:14px;font-size:13px;color:var(--ink2)}
-  .altlink button{background:none;border:0;color:var(--ink);font-size:13px;border-bottom:1px solid var(--line2);padding:0 0 1px}
-  .altlink button:hover{color:var(--accent);border-bottom-color:var(--accent)}
+    .burst-caption {
+      position: fixed;
+      z-index: 3;
+      transform: translate(-50%, -50%) scale(0.92);
+      max-width: 240px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 16, 36, 0.78);
+      border: 1px solid var(--burst-color, rgba(251, 191, 36, 0.6));
+      box-shadow: 0 0 22px var(--burst-color, rgba(251, 191, 36, 0.35));
+      color: #fffbeb;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+      opacity: 0;
+      animation: burstFlash 2.2s ease forwards;
+    }
 
-  /* 三步：编号列表，不用卡片 */
-  .steps{padding:30px 0 8px;border-bottom:1px solid var(--line)}
-  .step{display:grid;grid-template-columns:56px 180px 1fr;gap:16px;padding:14px 0;border-top:1px solid var(--line);align-items:baseline}
-  .step:first-of-type{border-top:0}
-  .step .no{font-family:var(--mono);font-size:13px;color:var(--accent)}
-  .step .t{font-family:var(--serif);font-size:17px;font-weight:700}
-  .step .d{color:var(--ink2);font-size:14px}
+    @keyframes burstFlash {
+      0% { opacity: 0; transform: translate(-50%, -35%) scale(0.85); }
+      18% { opacity: 1; transform: translate(-50%, -55%) scale(1.03); }
+      75% { opacity: 0.95; transform: translate(-50%, -72%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -95%) scale(0.95); }
+    }
 
-  /* 留言纸条 */
-  .section{padding:34px 0 0}
-  .section .head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--ink);padding-bottom:10px}
-  .section .head .mono{font-size:11px;letter-spacing:.2em;color:var(--ink2)}
-  .notes{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;padding-top:8px}
-  .note{
-    text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);
-    padding:18px 2px 16px;width:100%;color:var(--ink);position:relative;
-  }
-  .note:nth-child(even){transform:translateY(14px)}
-  .note:hover .who{color:var(--accent)}
-  .note .who{font-family:var(--serif);font-size:17px;font-weight:700;display:flex;align-items:baseline;gap:10px}
-  .note .who .idx{font-family:var(--mono);font-size:10px;color:var(--ink2);font-weight:400;letter-spacing:.14em}
-  .note .seal{
-    display:inline-block;margin-top:8px;font-family:var(--mono);font-size:10px;letter-spacing:.18em;
-    color:var(--accent);border:1px solid var(--accent);border-radius:2px;padding:2px 7px;
-  }
-  .note .body{margin-top:8px;font-size:15px;color:var(--ink);word-break:break-word}
-  .note .meta{margin-top:10px;font-family:var(--mono);font-size:11px;color:var(--ink2);display:flex;gap:16px}
-  .empty{padding:36px 0;color:var(--ink2);font-size:14px;border-bottom:1px solid var(--line)}
-  .empty b{font-family:var(--serif);color:var(--ink);font-size:17px;display:block;margin-bottom:6px}
+    .wish-bubble {
+      position: absolute;
+      bottom: -90px;
+      max-width: 220px;
+      padding: 9px 12px;
+      border-radius: 15px;
+      background: rgba(255, 248, 224, 0.14);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 224, 130, 0.36);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.2);
+      font-size: 13px;
+      line-height: 1.42;
+      color: #fffbeb;
+      pointer-events: auto;
+      cursor: pointer;
+      animation: riseUp var(--dur, 18s) linear forwards;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
 
-  /* 留言表单 */
-  .formbox{border:1px solid var(--line2);border-radius:2px;background:var(--paper2);padding:24px;margin-top:26px}
-  .formbox h3{font-family:var(--serif);font-size:20px;margin-bottom:4px}
-  .formbox .hint{font-size:13px;color:var(--ink2);margin-bottom:18px}
-  .frow{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
-  .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink2);margin:4px 0 18px;cursor:pointer}
-  .check input{margin-top:5px;accent-color:var(--accent)}
-  .formbox .btn{width:100%}
-  .inspire{background:none;border:0;font-size:13px;color:var(--ink2);border-bottom:1px solid var(--line2);padding:0 0 1px;margin-bottom:16px}
-  .inspire:hover{color:var(--accent)}
+    .wish-bubble:hover {
+      background: rgba(255, 248, 224, 0.24);
+      transform: scale(1.04);
+    }
 
-  /* 页脚目录 */
-  footer{margin-top:64px;border-top:1px solid var(--ink);padding-top:18px;display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:24px;font-size:13px;color:var(--ink2)}
-  footer .fh{font-family:var(--mono);font-size:10px;letter-spacing:.22em;color:var(--ink);margin-bottom:10px}
-  footer button{display:block;background:none;border:0;font-size:13px;color:var(--ink2);padding:2px 0;text-align:left}
-  footer button:hover{color:var(--accent)}
-  footer .fine{font-family:var(--mono);font-size:11px;line-height:1.9}
+    .wish-bubble.locked {
+      border-style: dashed;
+      border-color: rgba(165, 243, 252, 0.55);
+      background: rgba(14, 116, 144, 0.22);
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.22);
+    }
 
-  /* 底部操作区 */
-  .dock{
-    position:fixed;left:0;right:0;bottom:0;background:var(--paper);
-    border-top:1px solid var(--ink);padding:12px 20px calc(12px + env(safe-area-inset-bottom));
-    display:none;gap:12px;z-index:30;
-  }
-  .dock.show{display:flex}
-  .dock .btn{flex:1;text-align:center;padding:14px 10px}
-  .dock .inner{max-width:880px;margin:0 auto;display:flex;gap:12px;width:100%}
+    .wish-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      font-size: 11px;
+      color: #fde68a;
+    }
 
-  /* 弹窗 */
-  .modalbg{position:fixed;inset:0;background:rgba(26,26,26,.45);display:none;z-index:50;padding:20px}
-  .modalbg.open{display:flex;align-items:flex-end;justify-content:center}
-  .modal{background:var(--paper);border:1px solid var(--ink);border-radius:2px;width:100%;max-width:520px;max-height:88vh;overflow:auto;padding:26px 24px}
-  .modal .kicker{margin-bottom:8px}
-  .modal h3{font-family:var(--serif);font-size:23px;line-height:1.35}
-  .modal p{color:var(--ink2);font-size:14px;margin-top:10px}
-  .modal .bigcode{font-family:var(--mono);font-size:30px;letter-spacing:.28em;color:var(--accent);margin:16px 0 4px}
-  .modal .linkline{font-family:var(--mono);font-size:12px;word-break:break-all;background:var(--paper2);border:1px solid var(--line);border-radius:2px;padding:10px 12px;margin-top:14px}
-  .modal .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
-  .modal .acts .btn{padding:11px 18px;font-size:14px}
-  .modal img.poster{width:100%;border:1px solid var(--line2);border-radius:2px;margin-top:16px;display:block}
-  .modal input[type=text]{margin-top:14px}
-  .toast{
-    position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:60;
-    background:var(--ink);color:var(--paper);font-size:13px;padding:10px 18px;border-radius:2px;
-    opacity:0;pointer-events:none;transition:opacity .25s;max-width:88vw;text-align:center;
-  }
-  .toast.show{opacity:1}
+    .wish-foot {
+      margin-top: 5px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
 
-  @media (max-width:640px){
-    .wrap{padding:0 18px 116px}
-    h1{font-size:34px}
-    .masthead{grid-template-columns:1fr auto;gap:14px;padding:32px 0 22px}
-    .burst{width:72px;height:72px}
-    .figures{grid-template-columns:1.3fr 1fr}
-    .fig:nth-child(3){display:none}
-    .fig .num{font-size:21px}
-    .create{grid-template-columns:1fr;gap:20px}
-    .step{grid-template-columns:44px 1fr;grid-template-rows:auto auto}
-    .step .d{grid-column:2}
-    .notes{grid-template-columns:1fr}
-    .note:nth-child(even){transform:none}
-    .frow{grid-template-columns:1fr}
-    footer{grid-template-columns:1fr 1fr}
-    .modalbg{align-items:flex-end;padding:0}
-    .modal{border-left:0;border-right:0;border-bottom:0;max-width:none}
-  }
-</style>
+    @keyframes riseUp {
+      0% { transform: translate3d(0, 0, 0) rotate(-1.5deg); opacity: 0; }
+      10% { opacity: 0.96; }
+      90% { opacity: 0.9; }
+      100% { transform: translate3d(var(--drift, 36px), -116vh, 0) rotate(2deg); opacity: 0; }
+    }
+
+    .topbar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 12;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .group-pill {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(2, 6, 23, 0.55);
+      border-radius: 999px;
+      padding: 2px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: linear-gradient(135deg, #f59e0b, #ec4899);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .energy-wrap {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 110px;
+    }
+
+    .energy-bar {
+      flex: 1;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .energy-fill {
+      height: 100%;
+      width: 35%;
+      background: linear-gradient(90deg, #fbbf24, #f472b6);
+      transition: width 0.35s ease;
+    }
+
+    .room-board {
+      position: fixed;
+      top: 64px;
+      left: 12px;
+      width: min(310px, calc(100% - 24px));
+      max-height: 36vh;
+      overflow-y: auto;
+      z-index: 10;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+    }
+
+    .room-board.show { display: flex; }
+
+    .room-item {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .room-item:hover { border-color: rgba(251, 191, 36, 0.5); }
+
+    .launcher-dock {
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--bottom-offset) + 106px);
+      transform: translateX(-50%);
+      z-index: 11;
+      display: flex;
+      gap: 10px;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    body.keyboard-open .launcher-dock {
+      opacity: 0;
+      transform: translate(-50%, 16px);
+      pointer-events: none;
+    }
+
+    .slot {
+      width: 138px;
+      padding: 7px 10px;
+      border-radius: 14px;
+      background: rgba(10, 16, 36, 0.75);
+      backdrop-filter: blur(10px);
+      border: 1px dashed rgba(255, 255, 255, 0.22);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+      transition: all 0.25s ease;
+    }
+
+    .slot.loaded {
+      border-style: solid;
+      border-color: var(--slot-color, var(--gold));
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.25);
+      color: var(--text);
+    }
+
+    .slot.igniting {
+      animation: shake 0.12s infinite;
+      box-shadow: 0 0 24px var(--slot-color, var(--gold));
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(1.5px, -1.5px); }
+    }
+
+    .warhead {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--slot-color, var(--gold));
+      box-shadow: 0 0 10px var(--slot-color, var(--gold));
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .slot.igniting .warhead::after {
+      content: "✦";
+      position: absolute;
+      top: -12px;
+      left: 2px;
+      font-size: 12px;
+      color: #fef08a;
+      animation: sparkPop 0.25s infinite alternate;
+    }
+
+    @keyframes sparkPop {
+      from { transform: scale(0.85) rotate(-10deg); }
+      to { transform: scale(1.35) rotate(15deg); }
+    }
+
+    .slot-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .composer {
+      position: fixed;
+      left: 50%;
+      bottom: var(--bottom-offset);
+      transform: translateX(-50%);
+      z-index: 12;
+      width: min(740px, calc(100% - 20px));
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+      transition: bottom 0.16s ease;
+    }
+
+    body.keyboard-open .composer .subrow {
+      display: none;
+    }
+
+    .row {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.62);
+      padding: 7px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    input#authorInput { width: 96px; }
+    input#msgInput { flex: 1 1 175px; }
+
+    button {
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.09);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    button:hover { background: rgba(255, 255, 255, 0.18); }
+    button:active { transform: scale(0.98); }
+
+    button.primary {
+      background: linear-gradient(135deg, #f59e0b, #ec4899);
+      border: none;
+      font-weight: 600;
+    }
+
+    .subrow {
+      margin-top: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+
+    .toast {
+      position: fixed;
+      top: 64px;
+      right: 12px;
+      z-index: 20;
+      padding: 8px 13px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      font-size: 12px;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-bg.open { display: flex; }
+
+    .modal-box {
+      width: min(420px, 100%);
+      padding: 20px;
+      border-radius: 20px;
+      background: #0f172a;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-box h3 { font-size: 16px; margin-bottom: 6px; }
+    .modal-box p { font-size: 14px; line-height: 1.65; margin: 12px 0 16px; word-break: break-word; }
+    .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+    /* ===== v3 个人夜空主页 ===== */
+    #snowLayer, #cityLights { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
+    body.ms-snow #snowLayer { opacity: 1; }
+    body.ms-lights #cityLights { opacity: 1; }
+    .snowflake { position: absolute; top: -4vh; color: #fff; animation: snowfall linear infinite; }
+    @keyframes snowfall { to { transform: translate3d(var(--sway, 20px), 108vh, 0) rotate(300deg); } }
+    #cityLights { top: auto; height: 15vh;
+      background:
+        radial-gradient(circle at 8% 72%, #fde68a 0 2px, transparent 3px),
+        radial-gradient(circle at 18% 58%, #fbbf24 0 2px, transparent 3px),
+        radial-gradient(circle at 31% 76%, #fde68a 0 2px, transparent 3px),
+        radial-gradient(circle at 46% 62%, #fca5a5 0 2px, transparent 3px),
+        radial-gradient(circle at 58% 74%, #fde68a 0 2px, transparent 3px),
+        radial-gradient(circle at 71% 56%, #93c5fd 0 2px, transparent 3px),
+        radial-gradient(circle at 84% 70%, #fde68a 0 2px, transparent 3px),
+        radial-gradient(circle at 94% 60%, #fbbf24 0 2px, transparent 3px),
+        linear-gradient(to top, rgba(2,6,23,0.92) 0 38%, transparent 39%),
+        repeating-linear-gradient(90deg, rgba(2,6,23,0.85) 0 34px, transparent 34px 52px);
+      background-size: 100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 100%,100% 62%;
+      background-position: bottom; background-repeat: no-repeat;
+      filter: drop-shadow(0 0 12px rgba(251,191,36,0.35)); }
+    #bigFwBadge { position: fixed; top: 15vh; right: 5vw; z-index: 2; pointer-events: none; display: none;
+      font-size: 11px; color: #fef08a; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid rgba(251,191,36,0.6); background: rgba(69,26,3,0.55); box-shadow: 0 0 24px rgba(251,191,36,0.5);
+      animation: badgePulse 1.6s ease-in-out infinite alternate; }
+    body.ms-bigfw #bigFwBadge { display: block; }
+    @keyframes badgePulse { from { transform: scale(1); } to { transform: scale(1.07); } }
+
+    #profileHero { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 6;
+      width: min(560px, calc(100% - 24px)); text-align: center; pointer-events: none; }
+    #profileHero h1 { font-size: clamp(26px, 7vw, 40px); letter-spacing: 1px; text-shadow: 0 2px 24px rgba(0,0,0,0.8); }
+    #heroCountdown { margin-top: 6px; font-size: 14px; color: #fde68a; text-shadow: 0 1px 10px rgba(0,0,0,0.9); }
+    #heroCount { margin-top: 8px; display: inline-block; padding: 4px 14px; border-radius: 999px;
+      background: rgba(13,20,44,0.72); border: 1px solid rgba(251,191,36,0.45); font-size: 13px; }
+    #heroMilestone { margin-top: 7px; font-size: 12px; color: #cbd5e1; text-shadow: 0 1px 8px rgba(0,0,0,0.9); }
+    #homeCreate { margin-top: 16px; pointer-events: auto; display: none; flex-direction: column; gap: 10px; align-items: center; }
+    body.view-home #homeCreate { display: flex; }
+    #homeCreate input { width: min(320px, 86vw); text-align: center; font-size: 16px; padding: 12px; border-radius: 14px; }
+    #homeCreateBtn { width: min(320px, 86vw); padding: 14px; font-size: 17px; border-radius: 14px; }
+    #squareEntry { background: transparent; border: none; color: #94a3b8; font-size: 13px; text-decoration: underline; }
+
+    #ornamentLayer { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+    .ornament { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: none; padding: 4px; }
+    .ornament .orb { width: 17px; height: 17px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 32%, #fff 0 18%, var(--orb) 46%, rgba(0,0,0,0.35) 100%);
+      box-shadow: 0 0 16px var(--orb), 0 0 34px var(--orb); animation: orbTwinkle 2.4s ease-in-out infinite alternate; }
+    @keyframes orbTwinkle { from { transform: scale(0.9); } to { transform: scale(1.14); } }
+    .ornament .who { font-size: 11px; color: #fffbeb; padding: 1px 7px; border-radius: 999px;
+      background: rgba(10,16,36,0.66); border: 1px solid rgba(255,255,255,0.16); white-space: nowrap; max-width: 96px;
+      overflow: hidden; text-overflow: ellipsis; }
+    #emptySky { position: fixed; top: 46vh; left: 50%; transform: translateX(-50%); z-index: 4; display: none;
+      color: #cbd5e1; font-size: 14px; text-align: center; text-shadow: 0 1px 10px rgba(0,0,0,0.9); pointer-events: none; width: 90vw; }
+
+    #bottomPanel { position: fixed; left: 50%; bottom: var(--bottom-offset); transform: translateX(-50%); z-index: 11;
+      width: min(560px, calc(100% - 20px)); display: none; flex-direction: column; gap: 10px; }
+    body.view-room #bottomPanel, body.view-home #bottomPanel { display: flex; }
+    body.composer-open #bottomPanel { display: none; }
+    .steps { display: flex; justify-content: space-between; gap: 6px; padding: 9px 12px; border-radius: 14px;
+      background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); font-size: 11px; color: var(--muted); text-align: center; }
+    .steps b { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+    .dual-btns { display: flex; gap: 10px; }
+    .dual-btns button { flex: 1; padding: 14px 6px; font-size: 15px; border-radius: 14px; font-weight: 600; }
+    #inviteBtn { background: rgba(255,255,255,0.13); }
+    body.view-room .composer, body.view-home .composer { display: none; }
+    body.composer-open .composer { display: block; }
+    body.view-home .launcher-dock, body.view-room .launcher-dock { display: none; }
+    body.view-room .room-board { display: none !important; }
+    .poster-img { width: 100%; border-radius: 14px; margin: 10px 0; }
+  </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand">零点烟花<small>NEW YEAR NOTES · 2027</small></div>
-    <nav class="headnav">
-      <button id="navHome" type="button">我的留言页</button>
-      <button id="navSquare" type="button">广场</button>
-      <button id="navOwner" type="button">主人码</button>
-    </nav>
+  <script>
+    const APP_CONFIG = {
+      unlockTimestamp: Date.parse('2026-12-31T16:00:00.000Z'), // 2027-01-01 00:00 北京时间，写死不按年份算
+      realtimeEnabled: false
+    };
+  </script>
+
+  <canvas id="sky"></canvas>
+  <div id="snowLayer"></div>
+  <div id="cityLights"></div>
+  <div id="bigFwBadge">🎆 零点大烟花已解锁预告</div>
+  <div id="ornamentLayer"></div>
+  <div id="emptySky">夜空还空着<br/>邀请朋友来挂第一枚烟花吧</div>
+  <header id="profileHero">
+    <h1 id="heroTitle">零点烟花</h1>
+    <div id="heroCountdown">1月1日 00:00 一起绽放</div>
+    <div><span id="heroCount">已收到 0 枚烟花</span></div>
+    <div id="heroMilestone"></div>
+    <div id="homeCreate">
+      <input id="homeNameInput" type="text" maxlength="12" placeholder="输入你的名字，如：小明" />
+      <button id="homeCreateBtn" class="primary">建我的零点夜空</button>
+      <button id="squareEntry">先去跨年广场看看 →</button>
+    </div>
   </header>
-
-  <section class="masthead">
-    <div>
-      <div class="kicker" id="kicker">跨年留言 · 零点打开</div>
-      <h1 id="pageTitle">把话留到零点</h1>
-      <p class="lede" id="lede">朋友写给你的话先封存。谁来过看得见，写了什么看不见。1 月 1 日 00:00，一起打开。</p>
+  <div id="bottomPanel">
+    <div class="steps">
+      <div><b>① 建一片夜空</b>10 秒生成专属链接</div>
+      <div><b>② 朋友挂烟花</b>留言封存，只露署名</div>
+      <div><b>③ 零点一起绽放</b>1月1日 00:00 打开</div>
     </div>
-    <svg class="burst" viewBox="0 0 100 100" aria-hidden="true" id="burstSvg"></svg>
-  </section>
-
-  <section class="figures">
-    <div class="fig">
-      <div class="lab">距零点</div>
-      <div class="num" id="countdown">-- 天 --:--:--</div>
-      <div class="sub">2027 年 1 月 1 日 00:00 打开</div>
+    <div class="dual-btns" id="dualBtns">
+      <button id="giveBtn" class="primary">给 TA 放一枚烟花</button>
+      <button id="inviteBtn">邀请朋友来挂烟花</button>
     </div>
-    <div class="fig">
-      <div class="lab">已收到</div>
-      <div class="num"><span id="countNum">0</span> 条</div>
-      <div class="sub" id="countSub">还没有人来</div>
-    </div>
-    <div class="fig">
-      <div class="lab">状态</div>
-      <div class="num" id="stateNum" style="font-size:20px;padding-top:5px">封存中</div>
-      <div class="sub">正文由服务器保管</div>
-    </div>
-  </section>
-
-  <section class="scale" id="scaleBox" style="display:none">
-    <div class="track">
-      <div class="fill" id="scaleFill"></div>
-      <div class="mark" data-t="3" style="left:25%"><span>3 条</span></div>
-      <div class="mark" data-t="7" style="left:58.3%"><span>7 条</span></div>
-      <div class="mark" data-t="12" style="left:100%"><span>12 条</span></div>
-    </div>
-    <p id="scaleText"></p>
-  </section>
-
-  <section class="create" id="createBox">
-    <div>
-      <h2>建一页自己的</h2>
-      <p>填名字，生成一页。链接发给朋友，他们留言，你零点读。不用注册。</p>
-    </div>
-    <form id="createForm">
-      <label class="lab" for="ownerName">你的名字</label>
-      <input type="text" id="ownerName" maxlength="12" placeholder="如：小明" autocomplete="off" />
-      <button class="btn" type="submit" id="createBtn">建我的留言页</button>
-      <div class="altlink">先看看别人怎么写，<button type="button" id="goSquare">去广场</button></div>
-    </form>
-  </section>
-
-  <section class="steps" id="stepsBox">
-    <div class="step"><span class="no">01</span><span class="t">建一页</span><span class="d">填名字，拿到专属链接和主人码。</span></div>
-    <div class="step"><span class="no">02</span><span class="t">朋友留言</span><span class="d">署名挂在页面上，正文封存，谁也提前看不了。</span></div>
-    <div class="step"><span class="no">03</span><span class="t">零点打开</span><span class="d">1 月 1 日 00:00，全部留言一起打开。</span></div>
-  </section>
-
-  <section class="section" id="notesSection">
-    <div class="head">
-      <h2 id="notesTitle">留言</h2>
-      <span class="mono" id="notesMeta">—</span>
-    </div>
-    <div class="notes" id="notesList"></div>
-    <div class="empty" id="notesEmpty" style="display:none">
-      <b>还没有留言</b>
-      把链接发出去。第一条到了，署名会出现在这里。
-    </div>
-
-    <div class="formbox" id="formBox">
-      <h3 id="formTitle">留一句话</h3>
-      <p class="hint" id="formHint">写完封存，零点打开。署名会显示，正文不会。</p>
-      <form id="wishForm">
-        <div class="frow">
-          <div>
-            <label class="lab" for="authorInput">署名</label>
-            <input type="text" id="authorInput" maxlength="12" placeholder="不填就是匿名好友" autocomplete="off" />
-          </div>
-          <div>
-            <label class="lab" for="colorSelect">纸条样式</label>
-            <select id="colorSelect">
-              <option value="0" data-tag="砖红">砖红印</option>
-              <option value="1" data-tag="墨色">墨色</option>
-              <option value="2" data-tag="灰线">灰线</option>
-              <option value="3" data-tag="米纸">米纸</option>
-            </select>
-          </div>
-        </div>
-        <label class="lab" for="msgInput">正文 · 最多 200 字</label>
-        <textarea id="msgInput" maxlength="200" rows="3" placeholder="写给对方的话"></textarea>
-        <div style="height:12px"></div>
-        <button class="inspire" type="button" id="inspireBtn">没想好，换一句参考</button>
-        <label class="check" id="capsuleRow">
-          <input type="checkbox" id="capsuleCheck" />
-          <span id="capsuleText">封存到零点再打开。不勾选则立即公开。</span>
-        </label>
-        <button class="btn" type="submit" id="sendBtn">封存这句话</button>
-      </form>
-    </div>
-  </section>
-
-  <footer>
-    <div>
-      <div class="fh">零点烟花</div>
-      <p>跨年留言。封存、计数、零点打开。</p>
-      <p class="fine" style="margin-top:10px">LINGDIAN2027.TOP<br />2026 — 2027</p>
-    </div>
-    <div>
-      <div class="fh">目录</div>
-      <button type="button" id="footHome">我的留言页</button>
-      <button type="button" id="footSquare">广场</button>
-      <button type="button" id="footOwner">主人码</button>
-      <button type="button" id="footInvite">邀请朋友</button>
-    </div>
-    <div>
-      <div class="fh">说明</div>
-      <p>封存的正文零点前不下发到任何手机。改系统时间也看不到。</p>
-    </div>
-  </footer>
-</div>
-
-<div class="dock" id="dock">
-  <div class="inner">
-    <button class="btn" type="button" id="dockWrite">留一句话</button>
-    <button class="btn ghost" type="button" id="dockInvite">邀请朋友</button>
   </div>
-</div>
 
-<div class="modalbg" id="modalBg"><div class="modal" id="modalBox"></div></div>
-<div class="toast" id="toast"></div>
+  <div id="stage-layer"></div>
 
-<script>
-  var APP_CONFIG = { unlockTimestamp: Date.parse('2026-12-31T16:00:00.000Z') };
-  var params = new URLSearchParams(location.search);
-  var currentRoom = params.get('room') ? params.get('room').trim() : null;
-  var roomData = null;
-  var wishesCache = [];
+  <div class="topbar">
+    <div class="group-pill">
+      <div class="mode-switch">
+        <button class="mode-btn active" id="tabSquare">🎆 跨年广场</button>
+        <button class="mode-btn" id="tabRoom">🔒 私密房间</button>
+      </div>
+      <span id="roomBadge" style="color:#fde68a; display:none;"></span>
+      <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的夜空</button>
+    </div>
 
-  function $(id){ return document.getElementById(id); }
-  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
-  function isSquare(){ return !currentRoom || currentRoom === 'square'; }
-  function scopeId(){ return currentRoom || 'square'; }
-  function storedOwnerCode(){ return currentRoom ? localStorage.getItem('ny_owner_code_' + currentRoom) : null; }
-  function isOwner(){ return Boolean(currentRoom && currentRoom !== 'square' && storedOwnerCode()); }
+    <div class="group-pill">
+      <span>⏳ <strong id="countdown">--:--:--</strong></span>
+      <div class="energy-wrap" title="全员能量满格触发齐放">
+        <span>⚡</span>
+        <div class="energy-bar"><div class="energy-fill" id="energyFill"></div></div>
+        <span id="energyPct">35%</span>
+      </div>
+      <button id="milestoneBtn" style="padding:4px 8px; font-size:11px;">里程碑</button>
+      <button id="ownerBtn" style="padding:4px 8px; font-size:11px;">主人码</button>
+      <button id="soundBtn" style="padding:4px 8px; font-size:11px;">🔊</button>
+    </div>
+  </div>
 
-  var toastTimer = null;
-  function toast(msg){
-    var el = $('toast'); el.textContent = msg; el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 2600);
-  }
+  <aside class="room-board" id="roomBoard"></aside>
+  <div class="toast" id="toast"></div>
 
-  // 细线放射图：单色线条，几根砖红
-  (function drawBurst(){
-    var svg = $('burstSvg'), html = '';
-    for (var i = 0; i < 28; i++){
-      var a = (Math.PI * 2 * i) / 28;
-      var r1 = 10 + (i % 3) * 4, r2 = 34 + ((i * 7) % 13);
-      var x1 = 50 + Math.cos(a) * r1, y1 = 50 + Math.sin(a) * r1;
-      var x2 = 50 + Math.cos(a) * r2, y2 = 50 + Math.sin(a) * r2;
-      html += '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '"' + (i % 7 === 0 ? ' class="r"' : '') + '/>';
-    }
-    html += '<circle cx="50" cy="50" r="2.4"/>';
-    svg.innerHTML = html;
-  })();
+  <div class="launcher-dock" id="launcherDock">
+    <div class="slot" id="slot0"><span class="warhead"></span><span class="slot-label">槽位 1 待装填</span></div>
+    <div class="slot" id="slot1"><span class="warhead"></span><span class="slot-label">槽位 2 待装填</span></div>
+  </div>
 
-  function api(path, opts){
-    return fetch(path, opts).then(function(r){
-      return r.json().catch(function(){ return {}; }).then(function(data){
-        if (!r.ok) throw new Error(data.error || '请求失败，稍后再试');
-        return data;
-      });
-    });
-  }
+  <form class="composer" id="wishForm">
+    <div class="row">
+      <input id="authorInput" type="text" maxlength="12" placeholder="署名(可空)" />
+      <select id="colorSelect" title="烟花颜色与挂饰风格">
+        <option value="0" data-hex="#fbbf24" data-tag="暴富金星">🟡 暴富金星</option>
+        <option value="1" data-hex="#f472b6" data-tag="浪漫粉樱">🩷 浪漫粉樱</option>
+        <option value="2" data-hex="#38bdf8" data-tag="晴空蔚蓝">🩵 晴空蔚蓝</option>
+        <option value="3" data-hex="#34d399" data-tag="平安翡翠">💚 平安翡翠</option>
+      </select>
+      <input id="msgInput" type="text" maxlength="120" placeholder="写下跨年祝福，装填进发射架并点燃升空..." required />
+      <button type="button" id="inspireBtn" title="随机祝福">🎲</button>
+      <button type="submit" class="primary">装填并点燃</button>
+    </div>
+    <div class="subrow">
+      <label class="check-inline">
+        <input type="checkbox" id="capsuleCheck" />
+        <span>封存到零点解锁（时间胶囊）</span>
+      </label>
+      <span id="chargeText">💡 点击或长按夜空发射烟花</span>
+    </div>
+  </form>
 
-  function daysLeft(){ return Math.max(0, Math.ceil((APP_CONFIG.unlockTimestamp - Date.now()) / 86400000)); }
-  function tick(){
-    var diff = APP_CONFIG.unlockTimestamp - Date.now();
-    if (diff <= 0){ $('countdown').textContent = '已打开'; $('stateNum').textContent = '已打开'; return; }
-    var d = Math.floor(diff / 86400000);
-    var h = String(Math.floor(diff % 86400000 / 3600000)).padStart(2, '0');
-    var m = String(Math.floor(diff % 3600000 / 60000)).padStart(2, '0');
-    var s = String(Math.floor(diff % 60000 / 1000)).padStart(2, '0');
-    $('countdown').textContent = d + ' 天 ' + h + ':' + m + ':' + s;
-  }
-  tick(); setInterval(tick, 1000);
+  <div class="modal-bg" id="modalBg">
+    <div class="modal-box" id="modalBox"></div>
+  </div>
 
-  function fmtDate(ts){
-    var d = new Date(ts || Date.now());
-    return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
-      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-
-  function render(){
-    var square = isSquare();
-    var owner = roomData ? roomData.owner : '';
-    $('navSquare').className = square ? 'on' : '';
-    $('navHome').className = square ? '' : 'on';
-
-    if (square){
-      $('kicker').textContent = '广场 · 公开留言';
-      $('pageTitle').textContent = currentRoom === 'square' ? '跨年广场' : '把话留到零点';
-      $('lede').textContent = currentRoom === 'square'
-        ? '这里的话分两种。不封存的立即公开，封存的零点打开。想收自己的，建一页。'
-        : '朋友写给你的话先封存。谁来过看得见，写了什么看不见。1 月 1 日 00:00，一起打开。';
-      $('notesTitle').textContent = '广场留言';
-      $('formTitle').textContent = '在广场留一句话';
-      $('formHint').textContent = '不勾选封存，立即公开。勾选后，零点打开。';
-      $('capsuleCheck').disabled = false;
-      $('capsuleText').textContent = '封存到零点再打开。不勾选则立即公开。';
-      $('sendBtn').textContent = '发到广场';
-      $('dock').className = 'dock';
-    } else {
-      $('kicker').textContent = '跨年留言 · 第 ' + String(roomData && roomData.count || 0) + ' 条之前';
-      $('pageTitle').textContent = (owner || '朋友') + ' 的跨年留言';
-      $('lede').textContent = '写给 ' + (owner || 'TA') + ' 的话先封存。署名挂在这里，正文零点打开。';
-      $('notesTitle').textContent = '已收到的留言';
-      $('formTitle').textContent = '给 ' + (owner || 'TA') + ' 留一句话';
-      $('formHint').textContent = '这一页的留言全部封存。' + (owner || 'TA') + ' 零点才能读。';
-      $('capsuleCheck').checked = true;
-      $('capsuleCheck').disabled = true;
-      $('capsuleText').textContent = '这一页的留言一律封存到零点。';
-      $('sendBtn').textContent = '封存这句话';
-      $('dockWrite').textContent = '给 ' + (owner || 'TA') + ' 留一句话';
-      $('dock').className = 'dock show';
-    }
-
-    $('createBox').style.display = currentRoom ? 'none' : '';
-    $('stepsBox').style.display = currentRoom === 'square' ? 'none' : '';
-
-    var count = roomData ? roomData.count : 0;
-    $('countNum').textContent = count;
-    $('countSub').textContent = count ? '署名在下方，正文封存中' : '还没有人来';
-    $('notesMeta').textContent = count + ' 条 · ' + (roomData && roomData.unlocked ? '已打开' : '封存中');
-    if (roomData && roomData.unlocked) $('stateNum').textContent = '已打开';
-
-    // 里程碑刻度
-    if (!square && roomData){
-      $('scaleBox').style.display = '';
-      var pct = Math.min(100, count / 12 * 100);
-      $('scaleFill').style.width = pct + '%';
-      var marks = document.querySelectorAll('.scale .mark');
-      marks.forEach(function(mk){ mk.className = 'mark' + (count >= Number(mk.dataset.t) ? ' hit' : ''); });
-      if (roomData.nextMilestone){
-        $('scaleText').textContent = '再来 ' + roomData.remainingToMilestone + ' 条，到 ' + roomData.nextMilestone + ' 条。把链接再发一次。';
-      } else {
-        $('scaleText').textContent = '已过 12 条。零点打开时，这一页会很热闹。';
-      }
-    } else {
-      $('scaleBox').style.display = 'none';
-    }
-
-    // 纸条列表
-    var list = $('notesList');
-    $('notesEmpty').style.display = wishesCache.length ? 'none' : '';
-    list.innerHTML = wishesCache.map(function(w, i){
-      var idx = String(wishesCache.length - i).padStart(2, '0');
-      var body = w.locked
-        ? '<span class="seal">封存 · 零点打开</span>'
-        : '<div class="body">' + esc(w.text) + '</div>';
-      return '<button type="button" class="note" data-id="' + esc(w.id) + '">' +
-        '<span class="who"><span class="idx">NO.' + idx + '</span>' + esc(w.author || '匿名好友') + '</span>' +
-        body +
-        '<span class="meta"><span>' + esc(w.tag || '') + '</span><span>' + fmtDate(w.createdAt) + '</span><span>赞 ' + (w.likes || 0) + '</span></span>' +
-      '</button>';
-    }).join('');
-    list.querySelectorAll('.note').forEach(function(el){
-      el.addEventListener('click', function(){ openWish(el.dataset.id); });
-    });
-  }
-
-  function fetchRoom(){
-    return api('/api/rooms/' + encodeURIComponent(scopeId())).then(function(data){
-      roomData = data;
-      wishesCache = data.messages || [];
-      render();
-    }).catch(function(e){ toast(e.message); });
-  }
-
-  function go(room){
-    currentRoom = room;
-    history.replaceState(null, '', room ? '?room=' + encodeURIComponent(room) : location.pathname);
-    window.scrollTo(0, 0);
-    fetchRoom();
-  }
-
-  function roomLink(){ return location.origin + location.pathname + '?room=' + encodeURIComponent(currentRoom); }
-  function copyText(t, msg){
-    if (navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t).then(function(){ toast(msg); }, function(){ toast('复制失败，手动长按链接复制'); });
-    } else { toast('复制失败，手动长按链接复制'); }
-  }
-
-  // 弹窗
-  function openModal(html){ $('modalBox').innerHTML = html; $('modalBg').classList.add('open'); }
-  function closeModal(){ $('modalBg').classList.remove('open'); }
-  $('modalBg').addEventListener('click', function(e){ if (e.target === $('modalBg')) closeModal(); });
-
-  function openWish(id){
-    var w = wishesCache.find(function(x){ return x.id === id; });
-    if (!w) return;
-    var canDelete = isOwner();
-    openModal(
-      '<div class="kicker">' + esc(w.tag || '') + ' · ' + fmtDate(w.createdAt) + '</div>' +
-      '<h3>' + esc(w.author || '匿名好友') + ' 的留言</h3>' +
-      (w.locked
-        ? '<p>封存中。1 月 1 日 00:00 打开，现在谁也看不到正文。</p>'
-        : '<p style="color:var(--ink);font-size:16px">' + esc(w.text) + '</p>') +
-      '<div class="acts">' +
-        '<button class="btn ghost" id="mLike">赞（' + (w.likes || 0) + '）</button>' +
-        (w.locked ? '' : '<button class="btn ghost" id="mCard">存为图片</button>') +
-        (canDelete ? '<button class="btn ghost" id="mDel" style="color:var(--accent);border-color:var(--accent)">删除</button>' : '') +
-        '<button class="btn" id="mClose">关闭</button>' +
-      '</div>'
-    );
-    $('mClose').onclick = closeModal;
-    $('mLike').onclick = function(){
-      api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages/' + encodeURIComponent(id) + '/like', { method: 'POST' })
-        .then(function(){ return fetchRoom(); }).then(function(){ openWish(id); })
-        .catch(function(e){ toast(e.message); });
-    };
-    var cardBtn = $('mCard');
-    if (cardBtn) cardBtn.onclick = function(){ exportCard(w); };
-    var delBtn = $('mDel');
-    if (delBtn) delBtn.onclick = function(){
-      api('/api/rooms/' + encodeURIComponent(currentRoom) + '/messages/' + encodeURIComponent(id), {
-        method: 'DELETE', headers: { 'x-owner-code': storedOwnerCode() || '' }
-      }).then(function(){ closeModal(); toast('已删除'); fetchRoom(); })
-        .catch(function(e){ toast(e.message); });
-    };
-  }
-
-  function openOwner(){
-    if (isSquare()){
-      openModal(
-        '<div class="kicker">主人码</div><h3>广场没有主人</h3>' +
-        '<p>广场的留言谁也不能删。建自己的留言页时，会生成一串主人码，用来删留言、换手机找回。</p>' +
-        '<div class="acts"><button class="btn" id="mClose">知道了</button></div>'
-      );
-      $('mClose').onclick = closeModal;
-      return;
-    }
-    var code = storedOwnerCode();
-    openModal(
-      '<div class="kicker">主人码</div><h3>' + (code ? '这台手机已认主' : '输入主人码认主') + '</h3>' +
-      (code ? '<div class="bigcode">' + esc(code) + '</div><p>记在别处。换手机时输这串码，就能删留言。</p>' : '<p>建页时生成的那串 8 位码。输对后，这台手机可以删留言。</p>') +
-      '<input type="text" id="recoverInput" maxlength="20" placeholder="输入主人码" autocomplete="off" />' +
-      '<div class="acts">' +
-        '<button class="btn" id="mRecover">认主</button>' +
-        (code ? '<button class="btn ghost" id="mCopyCode">复制主人码</button>' : '') +
-        '<button class="btn ghost" id="mClose">关闭</button>' +
-      '</div>'
-    );
-    $('mClose').onclick = closeModal;
-    if (code) $('mCopyCode').onclick = function(){ copyText(code, '主人码已复制'); };
-    $('mRecover').onclick = function(){
-      var val = $('recoverInput').value.trim().toUpperCase();
-      if (!val) return;
-      api('/api/rooms/' + encodeURIComponent(currentRoom) + '/owner/verify', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: val })
-      }).then(function(){
-        localStorage.setItem('ny_owner_code_' + currentRoom, val);
-        closeModal(); toast('已认主，可以删留言了'); render();
-      }).catch(function(e){ toast(e.message); });
-    };
-  }
-
-  function drawPoster(){
-    var w = 1080, h = 1440;
-    var c = document.createElement('canvas'); c.width = w; c.height = h;
-    var g = c.getContext('2d');
-    var owner = roomData ? roomData.owner : '朋友';
-    var count = roomData ? roomData.count : 0;
-    g.fillStyle = '#F9F8F6'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#1A1A1A'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(90, 120); g.lineTo(w - 90, 120); g.stroke();
-    g.fillStyle = '#B84A39'; g.font = '28px ui-monospace, monospace';
-    g.fillText('NEW YEAR NOTES · 2027', 90, 190);
-    g.fillStyle = '#1A1A1A'; g.font = 'bold 84px "Songti SC", "SimSun", serif';
-    g.fillText(owner + ' 的', 90, 320);
-    g.fillText('跨年留言', 90, 430);
-    g.font = '34px "PingFang SC", sans-serif'; g.fillStyle = '#5C5A55';
-    g.fillText('写一句话给我。先封存，零点打开。', 90, 520);
-    g.fillText('已收到 ' + count + ' 条，还差你一条。', 90, 580);
-    // 细线放射
-    var cx = w - 240, cy = 300;
-    for (var i = 0; i < 28; i++){
-      var a = Math.PI * 2 * i / 28;
-      var r1 = 26 + (i % 3) * 10, r2 = 88 + ((i * 7) % 34);
-      g.strokeStyle = i % 7 === 0 ? '#B84A39' : '#1A1A1A'; g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-      g.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-      g.stroke();
-    }
-    g.fillStyle = '#B84A39'; g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#E5E5E5'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(90, 660); g.lineTo(w - 90, 660); g.stroke();
-    g.fillStyle = '#1A1A1A'; g.font = '30px ui-monospace, monospace';
-    g.fillText('距零点 ' + daysLeft() + ' 天', 90, 730);
-    g.fillStyle = '#5C5A55'; g.font = '28px "PingFang SC", sans-serif';
-    g.fillText('扫码打开，留一句话', 90, 790);
-    var finish = function(qrOk){
-      if (!qrOk){
-        g.fillStyle = '#1A1A1A'; g.font = '26px ui-monospace, monospace';
-        g.fillText(roomLink(), 90, 900);
-      }
-      g.fillStyle = '#5C5A55'; g.font = '24px ui-monospace, monospace';
-      g.fillText('LINGDIAN2027.TOP', 90, h - 90);
-      var img = $('posterImg');
-      if (img) img.src = c.toDataURL('image/png');
-    };
-    var qr = new Image();
-    qr.crossOrigin = 'anonymous';
-    qr.onload = function(){
-      g.drawImage(qr, 90, 840, 320, 320);
-      g.strokeStyle = '#D8D5CE'; g.strokeRect(90, 840, 320, 320);
-      finish(true);
-    };
-    qr.onerror = function(){ finish(false); };
-    qr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=0&color=1A1A1A&bgcolor=F9F8F6&data=' + encodeURIComponent(roomLink());
-  }
-
-  function openInvite(){
-    if (isSquare()){ toast('先建自己的留言页，再邀请朋友'); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    var owner = roomData ? roomData.owner : '朋友';
-    openModal(
-      '<div class="kicker">邀请</div><h3>把链接发给朋友</h3>' +
-      '<p>他们打开就能给 ' + esc(owner) + ' 留言。署名会挂在页面上，正文零点打开。</p>' +
-      '<div class="linkline">' + esc(roomLink()) + '</div>' +
-      '<img class="poster" id="posterImg" alt="邀请海报" />' +
-      '<p>海报可长按保存，发朋友圈。</p>' +
-      '<div class="acts">' +
-        '<button class="btn" id="mCopyLink">复制链接</button>' +
-        '<button class="btn ghost" id="mDown">下载海报</button>' +
-        '<button class="btn ghost" id="mClose">关闭</button>' +
-      '</div>'
-    );
-    $('mClose').onclick = closeModal;
-    $('mCopyLink').onclick = function(){ copyText(roomLink(), '链接已复制'); };
-    $('mDown').onclick = function(){
-      var img = $('posterImg');
-      if (!img || !img.src) return;
-      var a = document.createElement('a');
-      a.download = '跨年留言-邀请海报.png'; a.href = img.src; a.click();
-    };
-    drawPoster();
-  }
-
-  function exportCard(w){
-    var W = 1080, H = 1440;
-    var c = document.createElement('canvas'); c.width = W; c.height = H;
-    var g = c.getContext('2d');
-    g.fillStyle = '#F9F8F6'; g.fillRect(0, 0, W, H);
-    g.strokeStyle = '#1A1A1A'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(90, 140); g.lineTo(W - 90, 140); g.stroke();
-    g.fillStyle = '#B84A39'; g.font = '28px ui-monospace, monospace';
-    g.fillText('NEW YEAR NOTES · 2027', 90, 210);
-    g.fillStyle = '#1A1A1A'; g.font = '46px "Songti SC", "SimSun", serif';
-    var maxW = W - 180, lines = [], line = '';
-    var text = String(w.text || '');
-    for (var i = 0; i < text.length; i++){
-      if (g.measureText(line + text[i]).width > maxW){ lines.push(line); line = text[i]; }
-      else line += text[i];
-      if (lines.length >= 8) break;
-    }
-    if (line && lines.length < 8) lines.push(line);
-    var y = 360;
-    lines.forEach(function(l){ g.fillText(l, 90, y); y += 76; });
-    g.fillStyle = '#5C5A55'; g.font = '32px "PingFang SC", sans-serif';
-    g.fillText('—— ' + (w.author || '匿名好友'), 90, y + 60);
-    g.strokeStyle = '#E5E5E5';
-    g.beginPath(); g.moveTo(90, H - 200); g.lineTo(W - 90, H - 200); g.stroke();
-    g.fillStyle = '#5C5A55'; g.font = '24px ui-monospace, monospace';
-    g.fillText('零点烟花 · LINGDIAN2027.TOP', 90, H - 130);
-    var a = document.createElement('a');
-    a.download = '跨年留言-' + (w.author || '匿名好友') + '.png';
-    a.href = c.toDataURL('image/png'); a.click();
-    toast('图片已生成。手机上没自动保存的话，长按图片存');
-  }
-
-  function createMySky(ownerName){
-    return api('/api/rooms', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ owner: ownerName })
-    }).then(function(data){
-      localStorage.setItem('ny_owner_code_' + data.id, data.ownerCode);
-      localStorage.setItem('ny_my_room', data.id);
-      currentRoom = data.id;
-      history.replaceState(null, '', '?room=' + encodeURIComponent(data.id));
-      return fetchRoom().then(function(){ return data; });
-    });
-  }
-
-  function showCreated(data){
-    openModal(
-      '<div class="kicker">建好了</div><h3>' + esc(data.owner) + ' 的跨年留言</h3>' +
-      '<p>主人码记下来。换手机、删留言都要用它。</p>' +
-      '<div class="bigcode">' + esc(data.ownerCode) + '</div>' +
-      '<div class="linkline">' + esc(roomLink()) + '</div>' +
-      '<div class="acts">' +
-        '<button class="btn" id="mCopyLink">复制邀请链接</button>' +
-        '<button class="btn ghost" id="mPoster">生成海报</button>' +
-        '<button class="btn ghost" id="mClose">先看看</button>' +
-      '</div>'
-    );
-    $('mClose').onclick = closeModal;
-    $('mCopyLink').onclick = function(){ copyText(roomLink(), '链接已复制，发给朋友吧'); };
-    $('mPoster').onclick = openInvite;
-  }
-
-  $('createForm').addEventListener('submit', function(e){
-    e.preventDefault();
-    var name = $('ownerName').value.trim();
-    if (!name){ toast('先填名字'); return; }
-    $('createBtn').disabled = true;
-    createMySky(name).then(function(data){
-      $('createBtn').disabled = false;
-      showCreated(data);
-    }).catch(function(err){ $('createBtn').disabled = false; toast(err.message); });
-  });
-
-  var inspirations = [
-    '新的一年，少熬夜，多吃饭。',
-    '去年没说出口的话，今年补上。',
-    '愿你忙的事都有结果。',
-    '下次见面，别再隔这么久。'
+  <script>
+  const PALETTES = [
+    ['#fbbf24', '#f97316', '#fef08a'],
+    ['#f472b6', '#e879f9', '#fbcfe8'],
+    ['#38bdf8', '#818cf8', '#bae6fd'],
+    ['#34d399', '#a3e635', '#d1fae5']
   ];
-  $('inspireBtn').addEventListener('click', function(){
-    $('msgInput').value = inspirations[Math.floor(Math.random() * inspirations.length)];
+  const SHAPES = ['peony', 'ring', 'willow'];
+
+  const formInputs = document.querySelectorAll('#wishForm input, #wishForm select');
+  formInputs.forEach(el => {
+    el.addEventListener('focus', () => document.body.classList.add('keyboard-open'));
+    el.addEventListener('blur', () => {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || !active.closest('#wishForm')) {
+          document.body.classList.remove('keyboard-open');
+        }
+      }, 120);
+    });
   });
 
-  $('wishForm').addEventListener('submit', function(e){
-    e.preventDefault();
-    var author = $('authorInput').value.trim() || '匿名好友';
-    var sel = $('colorSelect');
-    var colorIdx = Number(sel.value);
-    var tag = sel.options[sel.selectedIndex].dataset.tag;
-    var text = $('msgInput').value.trim();
-    if (!text){ toast('先写一句话'); return; }
-    var capsule = isSquare() ? $('capsuleCheck').checked : true;
-    var wasGuest = !isSquare() && !isOwner();
-    $('sendBtn').disabled = true;
-    api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ author: author, colorIdx: colorIdx, tag: tag, text: text, capsule: capsule })
-    }).then(function(){
-      $('sendBtn').disabled = false;
-      $('msgInput').value = '';
-      return fetchRoom().then(function(){
-        if (wasGuest){
-          openModal(
-            '<div class="kicker">已封存</div><h3>你的话挂上了</h3>' +
-            '<p>署名已经在页面上。正文零点打开，对方现在看不到。</p>' +
-            '<p>你也可以建一页，让朋友写给你。</p>' +
-            '<div class="acts">' +
-              '<button class="btn" id="mMine">我也要建一页</button>' +
-              '<button class="btn ghost" id="mMore">再写一条</button>' +
-            '</div>'
-          );
-          $('mMore').onclick = closeModal;
-          $('mMine').onclick = function(){
-            createMySky(author === '匿名好友' ? '朋友' : author)
-              .then(showCreated)
-              .catch(function(err){ toast(err.message); });
-          };
-        } else {
-          toast(capsule ? '已封存，零点打开' : '已发到广场');
+  if (window.visualViewport) {
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      const occluded = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      document.documentElement.style.setProperty('--bottom-offset', \`\${Math.max(14, occluded + 12)}px\`);
+    };
+    window.visualViewport.addEventListener('resize', syncViewport);
+    window.visualViewport.addEventListener('scroll', syncViewport);
+  }
+
+  const params = new URLSearchParams(location.search);
+  let currentRoom = params.get('room') ? params.get('room').trim() : null;
+
+  // ===== 数据层（v2）：留言/点赞/主人码全部走服务器 KV，跨手机同步 =====
+  let wishesCache = [];
+  let roomOwnerName = '';
+  let roomCount = 0;
+  let viewMode = currentRoom ? 'room' : 'home'; // home=建夜空首页 room=个人主页 square=广场
+  let serverUnlocked = false;
+  function scopeId() { return currentRoom || 'square'; }
+  function getCurrentScopeKey() { return scopeId(); }
+  function storedOwnerCode() { return currentRoom ? localStorage.getItem('ny_owner_code_' + currentRoom) : null; }
+  function isCurrentUserOwner() { return Boolean(currentRoom && storedOwnerCode()); }
+  function loadWishes() { return wishesCache; }
+  function saveWishes() { /* 服务器为准，本地不存留言 */ }
+  async function api(path, opts) {
+    const r = await fetch(path, opts);
+    let d = {};
+    try { d = await r.json(); } catch {}
+    if (!r.ok) throw new Error(d.error || '请求失败，检查一下网络');
+    return d;
+  }
+  async function fetchWishes() {
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(scopeId()));
+      roomOwnerName = d.owner || '';
+      roomCount = (d.count != null ? d.count : (d.messages || []).length);
+      serverUnlocked = !!d.unlocked;
+      wishesCache = (d.messages || []).map(m => ({
+        id: m.id, author: m.author || m.from || '匿名',
+        colorIdx: (m.colorIdx != null ? m.colorIdx : m.color) || 0,
+        tag: m.tag || '', text: m.text || '', capsule: !!m.capsule, locked: !!m.locked,
+        likes: m.likes || 0, createdAt: m.createdAt || m.created || 0
+      }));
+    } catch (e) { showToast(e.message); }
+    return wishesCache;
+  }
+  function syncCapsuleUI() {
+    const cap = document.getElementById('capsuleCheck');
+    if (currentRoom) { cap.checked = true; cap.disabled = true; }
+    else { cap.disabled = false; cap.checked = false; }
+  }
+  async function enterScope(launch) {
+    syncCapsuleUI();
+    await fetchWishes();
+    renderRoomBoard();
+    renderProfile();
+    if (launch) {
+      wishesCache.slice(0, 4).forEach((w, idx) => {
+        setTimeout(() => {
+          launchFirework(0.18 + idx * 0.21, 0.2 + (idx % 2) * 0.11, 1.25, w.colorIdx, SHAPES[idx % SHAPES.length], w);
+        }, idx * 450);
+      });
+    }
+  }
+
+
+  // ===== v3 个人夜空主页 =====
+  function daysLeft() { return Math.max(0, Math.ceil((APP_CONFIG.unlockTimestamp - Date.now()) / 86400000)); }
+  function milestoneText(count) {
+    if (count >= 12) return '🎆 已集齐 12 枚，零点大烟花预告已解锁！';
+    if (count >= 7) return '❄️ 夜空正在飘雪，再来 ' + (12 - count) + ' 枚解锁零点大烟花';
+    if (count >= 3) return '🏙️ 城市灯光已点亮，再来 ' + (7 - count) + ' 枚夜空飘雪';
+    return '再来 ' + (3 - count) + ' 枚点亮城市灯光 · 7 枚飘雪 · 12 枚大烟花';
+  }
+  function hashPos(id, idx) {
+    let h = 0; const str = String(id || idx);
+    for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    const cols = 5, col = idx % cols, row = Math.floor(idx / cols);
+    const x = 12 + col * 19 + (h % 9) - 4;
+    const y = 30 + (row % 4) * 11 + ((h >> 4) % 6);
+    return { x: Math.max(7, Math.min(93, x)), y: Math.max(27, Math.min(66, y)) };
+  }
+  function renderOrnaments() {
+    const layer = document.getElementById('ornamentLayer');
+    layer.innerHTML = '';
+    if (viewMode !== 'room') { document.getElementById('emptySky').style.display = 'none'; return; }
+    document.getElementById('emptySky').style.display = wishesCache.length ? 'none' : 'block';
+    wishesCache.slice(0, 40).forEach((w, idx) => {
+      const pos = hashPos(w.id, idx);
+      const el = document.createElement('button');
+      el.className = 'ornament';
+      el.style.left = pos.x + 'vw'; el.style.top = pos.y + 'vh';
+      el.style.setProperty('--orb', PALETTES[w.colorIdx % PALETTES.length][0]);
+      const who = document.createElement('span'); who.className = 'who';
+      who.textContent = w.author || '匿名好友';
+      const orb = document.createElement('span'); orb.className = 'orb';
+      orb.style.animationDelay = (idx % 7) * 0.3 + 's';
+      el.appendChild(orb); el.appendChild(who);
+      el.onclick = () => openWishModal(w.id);
+      layer.appendChild(el);
+    });
+  }
+  function renderProfile() {
+    document.body.classList.remove('view-home', 'view-room', 'view-square');
+    document.body.classList.add('view-' + viewMode);
+    const title = document.getElementById('heroTitle');
+    const cd = document.getElementById('heroCountdown');
+    const cnt = document.getElementById('heroCount');
+    const ms = document.getElementById('heroMilestone');
+    const d = daysLeft();
+    cd.textContent = serverUnlocked ? '🎆 已绽放，留言全部打开了'
+      : '1月1日 00:00 一起绽放 · 还有 ' + d + ' 天';
+    if (viewMode === 'home') {
+      title.textContent = '你的零点夜空';
+      cnt.textContent = '朋友的话封存进烟花，零点一起打开';
+      ms.textContent = '满 3 枚点亮城市灯光 · 7 枚飘雪 · 12 枚大烟花';
+      document.getElementById('dualBtns').style.display = 'none';
+    } else if (viewMode === 'room') {
+      title.textContent = (roomOwnerName || 'TA') + ' 的零点夜空';
+      cnt.textContent = '已收到 ' + roomCount + ' 枚烟花';
+      ms.textContent = milestoneText(roomCount);
+      document.getElementById('dualBtns').style.display = 'flex';
+      document.getElementById('giveBtn').textContent = '给 ' + (roomOwnerName || 'TA') + ' 放一枚烟花';
+    } else {
+      title.textContent = '跨年广场';
+      cnt.textContent = '广场已有 ' + roomCount + ' 枚烟花';
+      ms.textContent = milestoneText(roomCount);
+    }
+    document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
+    document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
+    document.body.classList.toggle('ms-bigfw', viewMode === 'room' && roomCount >= 12);
+    renderOrnaments();
+  }
+  (function makeSnow() {
+    const layer = document.getElementById('snowLayer');
+    for (let i = 0; i < 60; i++) {
+      const f = document.createElement('span');
+      f.className = 'snowflake'; f.textContent = '❄';
+      f.style.left = Math.random() * 100 + 'vw';
+      f.style.fontSize = (8 + Math.random() * 12) + 'px';
+      f.style.opacity = 0.35 + Math.random() * 0.6;
+      f.style.setProperty('--sway', (Math.random() * 70 - 35) + 'px');
+      f.style.animationDuration = (7 + Math.random() * 8) + 's';
+      f.style.animationDelay = (-Math.random() * 10) + 's';
+      layer.appendChild(f);
+    }
+  })();
+  function roomLink() { return location.origin + location.pathname + '?room=' + encodeURIComponent(currentRoom); }
+  async function copyText(t, okMsg) {
+    try { await navigator.clipboard.writeText(t); showToast(okMsg); }
+    catch { showToast('复制失败，长按链接手动复制'); }
+  }
+  function drawPoster() {
+    return new Promise((resolve) => {
+      const w = 1080, h = 1440, c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#040714'); grad.addColorStop(0.55, '#131d42'); grad.addColorStop(1, '#1e1b4b');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 140; i++) {
+        g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.85) + ')';
+        g.beginPath(); g.arc(Math.random() * w, Math.random() * h * 0.7, Math.random() * 2.4, 0, Math.PI * 2); g.fill();
+      }
+      const cols = ['#fbbf24', '#f472b6', '#38bdf8', '#34d399'];
+      [[240, 300], [840, 240], [560, 430]].forEach((pt, k) => {
+        g.strokeStyle = cols[k % 4]; g.lineWidth = 4;
+        for (let i = 0; i < 28; i++) {
+          const a = Math.PI * 2 * i / 28;
+          g.beginPath();
+          g.moveTo(pt[0] + Math.cos(a) * 30, pt[1] + Math.sin(a) * 30);
+          g.lineTo(pt[0] + Math.cos(a) * 130, pt[1] + Math.sin(a) * 130);
+          g.stroke();
         }
       });
-    }).catch(function(err){ $('sendBtn').disabled = false; toast(err.message); });
+      g.textAlign = 'center';
+      g.fillStyle = '#f8fafc'; g.font = 'bold 76px "PingFang SC", sans-serif';
+      g.fillText((roomOwnerName || '我') + ' 的零点夜空', w / 2, 640);
+      g.fillStyle = '#fde68a'; g.font = '40px "PingFang SC", sans-serif';
+      g.fillText('来给我挂一枚烟花吧', w / 2, 716);
+      g.fillStyle = '#cbd5e1'; g.font = '34px "PingFang SC", sans-serif';
+      g.fillText('留言封存到零点 · 还有 ' + daysLeft() + ' 天一起绽放', w / 2, 782);
+      g.fillText('已收到 ' + roomCount + ' 枚烟花', w / 2, 836);
+      const link = roomLink();
+      const finish = (qrOk) => {
+        if (!qrOk) {
+          g.fillStyle = '#f8fafc'; g.font = '32px "PingFang SC", sans-serif';
+          g.fillText('打开链接来挂烟花：', w / 2, 1010);
+          g.font = '30px monospace'; g.fillText(link, w / 2, 1070);
+        }
+        g.fillStyle = '#94a3b8'; g.font = '28px "PingFang SC", sans-serif';
+        g.fillText('零点烟花 · 1月1日 00:00 一起绽放', w / 2, 1330);
+        resolve(c.toDataURL('image/png'));
+      };
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        g.fillStyle = '#fff'; g.beginPath(); g.roundRect(w / 2 - 175, 900, 350, 350, 24); g.fill();
+        g.drawImage(img, w / 2 - 155, 920, 310, 310);
+        finish(true);
+      };
+      img.onerror = () => finish(false);
+      img.src = 'https://api.qrserver.com/v1/create-qr-code/?size=310x310&margin=0&data=' + encodeURIComponent(link);
+    });
+  }
+  async function openInvite() {
+    if (!currentRoom) { showToast('先建一片自己的夜空再邀请朋友'); return; }
+    const link = roomLink();
+    modalBox.innerHTML = '<h3>邀请朋友来挂烟花</h3><p>把链接或海报发到微信群/朋友圈，朋友的留言会封存进烟花，只露署名，零点一起打开。</p>' +
+      '<div class="row" style="margin-bottom:12px;"><input id="inviteLinkInput" readonly value="' + escapeHtml(link) + '" style="flex:1;" /></div>' +
+      '<div id="posterSlot"><p style="color:#94a3b8;">海报生成中…</p></div>' +
+      '<div class="modal-actions"><button class="primary" id="copyInviteBtn">复制邀请链接</button>' +
+      '<button id="dlPosterBtn">保存海报</button><button id="inviteCloseBtn">关闭</button></div>';
+    modalBg.classList.add('open');
+    modalBox.querySelector('#inviteCloseBtn').onclick = closeModal;
+    modalBox.querySelector('#copyInviteBtn').onclick = () => copyText(link, '链接已复制，发给朋友吧');
+    const dataUrl = await drawPoster();
+    const slot = modalBox.querySelector('#posterSlot');
+    if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="分享海报" /><p style="font-size:12px;color:#94a3b8;">长按海报可保存发朋友圈</p>';
+    const dl = modalBox.querySelector('#dlPosterBtn');
+    if (dl) dl.onclick = () => {
+      const a = document.createElement('a');
+      a.download = '零点夜空-' + (roomOwnerName || '邀请') + '.png';
+      a.href = dataUrl; a.click();
+      showToast('海报已生成，手机端可长按保存');
+    };
+  }
+  async function createMySky(ownerName) {
+    const owner = (ownerName || '').trim() || '房主';
+    const d = await api('/api/rooms', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ owner })
+    });
+    currentRoom = d.id; viewMode = 'room';
+    localStorage.setItem('ny_owner_code_' + d.id, d.ownerCode);
+    localStorage.setItem('ny_last_room', d.id);
+    history.replaceState(null, '', '?room=' + encodeURIComponent(d.id));
+    document.body.classList.remove('composer-open');
+    await enterScope(false);
+    modalBox.innerHTML = '<h3>' + escapeHtml(owner) + ' 的零点夜空建好了</h3>' +
+      '<p>把链接或海报发给朋友，他们的留言封存进烟花，只露署名，2027 年 1 月 1 日零点一起打开。<br/><br/>' +
+      '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图或复制保存好，换手机靠它找回管理，丢了找不回。</p>' +
+      '<div class="modal-actions"><button class="primary" id="copyLinkBtn">复制邀请链接</button>' +
+      '<button id="posterBtn2">生成分享海报</button><button id="copyOwnerBtn">复制主人码</button>' +
+      '<button id="createCloseBtn">开始</button></div>';
+    modalBg.classList.add('open');
+    modalBox.querySelector('#createCloseBtn').onclick = closeModal;
+    modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(roomLink(), '链接已复制，发给朋友吧');
+    modalBox.querySelector('#copyOwnerBtn').onclick = () => copyText(d.ownerCode, '主人码已复制');
+    modalBox.querySelector('#posterBtn2').onclick = openInvite;
+    return d;
+  }
+
+  let soundOn = true;
+  let audioCtx = null;
+  function playFuse() {
+    if (!soundOn) return;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(2600, now + 0.45);
+    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.45);
+  }
+
+  function playBoom(power = 1) {
+    if (!soundOn) return;
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const len = Math.floor(audioCtx.sampleRate * 0.35);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(550 * Math.min(power, 1.5), now);
+    filter.frequency.exponentialRampToValueAtTime(90, now + 0.35);
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(Math.min(0.25 * power, 0.42), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start(now);
+  }
+
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  const canvas = document.getElementById('sky');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const stars = Array.from({ length: 85 }, () => ({
+    x: Math.random(), y: Math.random() * 0.72,
+    r: Math.random() * 1.3 + 0.4, phase: Math.random() * Math.PI * 2
+  }));
+  const rockets = [];
+  const particles = [];
+
+  class Rocket {
+    constructor(tx, ty, power = 1, colorIdx = 0, shape = 'peony', wish = null) {
+      this.x = W * (0.2 + Math.random() * 0.6);
+      this.y = H;
+      this.tx = tx;
+      this.ty = ty;
+      this.power = power;
+      this.colorIdx = colorIdx % PALETTES.length;
+      this.shape = shape;
+      this.wish = wish;
+      const dist = Math.hypot(tx - this.x, ty - this.y);
+      const frames = Math.max(26, Math.min(48, dist / 14));
+      this.vx = (tx - this.x) / frames;
+      this.vy = (ty - this.y) / frames;
+    }
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.vy += 0.025;
+      particles.push({
+        x: this.x, y: this.y,
+        vx: (Math.random() - 0.5) * 0.8, vy: Math.random() * 0.8 + 0.4,
+        alpha: 0.7, decay: 0.045, color: '#fef08a', size: 1.6, gravity: 0.01
+      });
+      if (this.y <= this.ty || this.vy >= 0) {
+        explode(this.x, this.y, this.colorIdx, this.shape, this.power);
+        if (this.wish) {
+          showBurstCaption(this.x, this.y, this.wish);
+          renderWishBubble(this.wish, this.x);
+        }
+        return false;
+      }
+      return true;
+    }
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, 2.6 * this.power, 0, Math.PI * 2);
+      ctx.fillStyle = PALETTES[this.colorIdx][2];
+      ctx.fill();
+    }
+  }
+
+  function explode(x, y, colorIdx, shape, power) {
+    playBoom(power);
+    const pal = PALETTES[colorIdx % PALETTES.length];
+    const count = Math.floor((shape === 'willow' ? 72 : 52) * Math.min(power, 1.8));
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.14;
+      let speed = (Math.random() * 3.6 + 1.4) * power;
+      let gravity = 0.055;
+      let decay = 0.013 + Math.random() * 0.008;
+      if (shape === 'ring') speed = 3.1 * power + (i % 2 === 0 ? 0.35 : -0.2);
+      if (shape === 'willow') { speed = (Math.random() * 2.4 + 1.1) * power; gravity = 0.095; decay = 0.009; }
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1, decay,
+        color: pal[i % pal.length],
+        size: (Math.random() * 2.1 + 1.2) * Math.min(power, 1.5),
+        gravity
+      });
+    }
+  }
+
+  function launchFirework(nx, ny, power = 1, colorIdx = null, shape = null, wish = null) {
+    const cIdx = colorIdx !== null ? colorIdx : Math.floor(Math.random() * PALETTES.length);
+    const sh = shape || SHAPES[Math.floor(Math.random() * SHAPES.length)];
+    rockets.push(new Rocket(nx * W, ny * H, power, cIdx, sh, wish));
+  }
+
+  let energy = 35;
+  const energyFill = document.getElementById('energyFill');
+  const energyPct = document.getElementById('energyPct');
+
+  function addEnergy(delta) {
+    energy += delta;
+    if (energy >= 100) {
+      energy = 20;
+      showToast('✨ 全员能量满格！触发盛大烟花齐放！');
+      for (let i = 0; i < 12; i++) {
+        setTimeout(() => {
+          launchFirework(0.15 + Math.random() * 0.7, 0.16 + Math.random() * 0.3, 1.45);
+        }, i * 160);
+      }
+    }
+    energyFill.style.width = \`\${energy}%\`;
+    energyPct.textContent = \`\${Math.round(energy)}%\`;
+  }
+
+  let pressStart = 0;
+  let pressNorm = null;
+  const chargeText = document.getElementById('chargeText');
+
+  canvas.addEventListener('pointerdown', (e) => {
+    pressStart = performance.now();
+    pressNorm = { nx: e.clientX / W, ny: e.clientY / H };
   });
 
-  $('navSquare').onclick = function(){ go('square'); };
-  $('goSquare').onclick = function(){ go('square'); };
-  $('footSquare').onclick = function(){ go('square'); };
-  function goMine(){
-    var mine = localStorage.getItem('ny_my_room');
-    if (mine) go(mine);
-    else { go(null); setTimeout(function(){ $('ownerName').focus(); }, 300); }
+  window.addEventListener('pointerup', () => {
+    if (!pressNorm) return;
+    const held = Math.min((performance.now() - pressStart) / 650, 1.2);
+    const power = 1 + held * 0.85;
+    launchFirework(pressNorm.nx, pressNorm.ny, power);
+    addEnergy(4 * power);
+    pressNorm = null;
+    chargeText.textContent = '💡 点击或长按夜空发射烟花';
+  });
+
+  function loop(now = 0) {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(6, 10, 26, 0.22)';
+    ctx.fillRect(0, 0, W, H);
+
+    if (pressNorm) {
+      const held = Math.min((performance.now() - pressStart) / 650, 1.2);
+      chargeText.textContent = \`⚡ 蓄力倍率 \${(1 + held * 0.85).toFixed(1)}x\`;
+    }
+
+    for (const s of stars) {
+      const tw = 0.35 + 0.65 * Math.sin(now * 0.002 + s.phase);
+      ctx.beginPath();
+      ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = \`rgba(255,255,255,\${tw.toFixed(2)})\`;
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = rockets.length - 1; i >= 0; i--) {
+      rockets[i].draw();
+      if (!rockets[i].update()) rockets.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.vx *= 0.985;
+      p.vy = p.vy * 0.985 + p.gravity;
+      p.x += p.vx; p.y += p.vy; p.alpha -= p.decay;
+      if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.max(p.alpha, 0);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(loop);
   }
-  $('navHome').onclick = goMine;
-  $('footHome').onclick = goMine;
-  $('navOwner').onclick = openOwner;
-  $('footOwner').onclick = openOwner;
-  $('footInvite').onclick = openInvite;
-  $('dockInvite').onclick = openInvite;
-  $('dockWrite').onclick = function(){
-    $('formBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    setTimeout(function(){ $('msgInput').focus(); }, 450);
+  requestAnimationFrame(loop);
+
+  const stageLayer = document.getElementById('stage-layer');
+  function isCapsuleLocked(wish) {
+    if (typeof wish.locked === 'boolean') return wish.locked; // 服务器判定，改手机时间无效
+    return Boolean(wish.capsule && Date.now() < APP_CONFIG.unlockTimestamp);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function showBurstCaption(x, y, wish) {
+    const cap = document.createElement('div');
+    cap.className = 'burst-caption';
+    const hex = PALETTES[wish.colorIdx % PALETTES.length][0];
+    cap.style.setProperty('--burst-color', hex);
+    const clampedX = Math.max(120, Math.min(W - 120, x));
+    const clampedY = Math.max(90, Math.min(H * 0.55, y));
+    cap.style.left = \`\${clampedX}px\`;
+    cap.style.top = \`\${clampedY}px\`;
+    const label = isCapsuleLocked(wish)
+      ? \`🔒 \${wish.tag} · 零点解锁\`
+      : \`✦ \${wish.author || '匿名'}：\${wish.text}\`;
+    cap.textContent = label;
+    document.body.appendChild(cap);
+    setTimeout(() => cap.remove(), 2250);
+  }
+
+  function renderWishBubble(wish, anchorX = null) {
+    const locked = isCapsuleLocked(wish);
+    const el = document.createElement('div');
+    el.className = 'wish-bubble' + (locked ? ' locked' : '');
+    const leftPx = anchorX ? Math.max(16, Math.min(W - 230, anchorX - 90)) : (8 + Math.random() * 76) * W / 100;
+    el.style.left = \`\${leftPx}px\`;
+    el.style.setProperty('--drift', \`\${(Math.random() - 0.5) * 130}px\`);
+    el.style.setProperty('--dur', \`\${16 + Math.random() * 7}s\`);
+
+    const bodyText = locked ? '🔒 零点解锁的时间胶囊，戳开看看悬念' : escapeHtml(wish.text);
+    el.innerHTML = \`
+      <div class="wish-meta">
+        <span>#\${escapeHtml(wish.tag)}</span>
+        <span>\${escapeHtml(wish.author || '匿名')}</span>
+      </div>
+      <div>\${bodyText}</div>
+      <div class="wish-foot">
+        <span>✦ \${wish.likes || 0}</span>
+        <span>\${currentRoom ? '私密房间' : '跨年广场'}</span>
+      </div>
+    \`;
+    el.addEventListener('click', () => openWishModal(wish.id));
+    el.addEventListener('animationend', () => el.remove());
+    stageLayer.appendChild(el);
+  }
+
+  const slotEls = [document.getElementById('slot0'), document.getElementById('slot1')];
+  let slotCursor = 0;
+
+  function launchWishWithIgnition(wish) {
+    const slot = slotEls[slotCursor % slotEls.length];
+    slotCursor++;
+    const hex = PALETTES[wish.colorIdx % PALETTES.length][0];
+    slot.style.setProperty('--slot-color', hex);
+    slot.classList.add('loaded');
+    slot.querySelector('.slot-label').textContent = \`\${wish.author || '匿名'}：\${wish.text}\`;
+
+    setTimeout(() => {
+      slot.classList.add('igniting');
+      slot.querySelector('.slot-label').textContent = '🔥 引线点燃中...';
+      playFuse();
+    }, 280);
+
+    setTimeout(() => {
+      slot.classList.remove('loaded', 'igniting');
+      slot.querySelector('.slot-label').textContent = \`槽位 \${((slotCursor - 1) % 2) + 1} 待装填\`;
+      const nx = 0.22 + Math.random() * 0.56;
+      const ny = 0.18 + Math.random() * 0.26;
+      launchFirework(nx, ny, 1.35, wish.colorIdx, SHAPES[wish.colorIdx % SHAPES.length], wish);
+      addEnergy(8);
+    }, 820);
+  }
+
+  const inspirations = [
+    '新的一年，愿所有努力都有回响，所求皆如愿！',
+    '把烦恼留在去年，带着风和自由奔向下一程。',
+    '希望身边爱的人都健康平安，一起看更多烟花。',
+    '今年也要勇敢一点，去想去的地方，见想见的人。'
+  ];
+  document.getElementById('inspireBtn').addEventListener('click', () => {
+    document.getElementById('msgInput').value = inspirations[Math.floor(Math.random() * inspirations.length)];
+  });
+
+  document.getElementById('wishForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const author = document.getElementById('authorInput').value.trim() || '匿名好友';
+    const sel = document.getElementById('colorSelect');
+    const colorIdx = Number(sel.value);
+    const tag = sel.options[sel.selectedIndex].dataset.tag;
+    const text = document.getElementById('msgInput').value.trim();
+    const capsule = currentRoom ? true : document.getElementById('capsuleCheck').checked;
+    if (!text) return;
+    try {
+      const d = await api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ author, colorIdx, tag, text, capsule })
+      });
+      const wish = { id: d.message.id, author, colorIdx, tag, text,
+        capsule: d.message.capsule, locked: d.message.locked, likes: 0, createdAt: d.message.createdAt };
+      await fetchWishes();
+      renderRoomBoard();
+      launchWishWithIgnition(wish);
+      document.getElementById('msgInput').value = '';
+      if (!currentRoom) document.getElementById('capsuleCheck').checked = false;
+      document.body.classList.remove('keyboard-open', 'composer-open');
+      renderProfile();
+      if (currentRoom && !isCurrentUserOwner()) {
+        modalBox.innerHTML = '<h3>🎆 挂好了！</h3><p>你的烟花已挂在 ' + escapeHtml(roomOwnerName || 'TA') +
+          ' 的夜空里，留言封存到零点，只露你的署名。<br/><br/>你也建一片自己的夜空，让朋友来给你挂，零点一起拆。</p>' +
+          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片自己的夜空</button>' +
+          '<button id="againBtn">再放一枚</button><button id="doneBtn">回到夜空</button></div>';
+        modalBg.classList.add('open');
+        modalBox.querySelector('#doneBtn').onclick = closeModal;
+        modalBox.querySelector('#againBtn').onclick = () => { closeModal(); document.body.classList.add('composer-open'); document.getElementById('msgInput').focus(); };
+        modalBox.querySelector('#mySkyBtn').onclick = async () => {
+          try { await createMySky(author === '匿名好友' ? '' : author); }
+          catch (err) { showToast(err.message); }
+        };
+      } else if (currentRoom) showToast('已封存进烟花，零点一起打开');
+    } catch (err) { showToast(err.message); }
+  });
+
+  const modalBg = document.getElementById('modalBg');
+  const modalBox = document.getElementById('modalBox');
+  function closeModal() { modalBg.classList.remove('open'); }
+  modalBg.addEventListener('click', (e) => { if (e.target === modalBg) closeModal(); });
+
+  function openWishModal(wishId) {
+    const scopeKey = getCurrentScopeKey();
+    const list = loadWishes(scopeKey);
+    const wish = list.find(w => w.id === wishId);
+    if (!wish) return;
+    const locked = isCapsuleLocked(wish);
+    const canDelete = isCurrentUserOwner();
+
+    modalBox.innerHTML = \`
+      <div style="font-size:12px; color:#fde68a;">#\${escapeHtml(wish.tag)} · \${escapeHtml(wish.author || '匿名旅人')}</div>
+      <p>\${locked ? '🔒 这是一封零点时间胶囊，跨年零点后才会解锁真实内容。' : escapeHtml(wish.text)}</p>
+      <div class="modal-actions">
+        <button id="likeBtn">✦ 点赞 (\${wish.likes || 0})</button>
+        <button id="replyFwBtn">放烟花回应</button>
+        \${locked ? '' : '<button class="primary" id="exportCardBtn">导出贺卡 PNG</button>'}
+        \${canDelete ? '<button id="delWishBtn" style="color:#fda4af;">删除</button>' : ''}
+        <button id="closeBtn">关闭</button>
+      </div>
+    \`;
+    modalBg.classList.add('open');
+
+    modalBox.querySelector('#closeBtn').onclick = closeModal;
+    modalBox.querySelector('#likeBtn').onclick = async () => {
+      try {
+        const d = await api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages/' + wish.id + '/like', { method: 'POST' });
+        wish.likes = d.likes;
+        const c = wishesCache.find(w => w.id === wish.id);
+        if (c) c.likes = d.likes;
+        addEnergy(3);
+        renderRoomBoard();
+        openWishModal(wishId);
+      } catch (err) { showToast(err.message); }
+    };
+    modalBox.querySelector('#replyFwBtn').onclick = () => {
+      launchFirework(0.25 + Math.random() * 0.5, 0.22 + Math.random() * 0.25, 1.35, wish.colorIdx);
+      closeModal();
+    };
+    const expBtn = modalBox.querySelector('#exportCardBtn');
+    if (expBtn) expBtn.onclick = () => exportCardPng(wish);
+    const delBtn = modalBox.querySelector('#delWishBtn');
+    if (delBtn) delBtn.onclick = async () => {
+      try {
+        await api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages/' + wishId, {
+          method: 'DELETE', headers: { 'x-owner-code': storedOwnerCode() || '' }
+        });
+        await fetchWishes();
+        renderRoomBoard(); renderProfile();
+        showToast('已删除该条留言');
+        closeModal();
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
+  function exportCardPng(wish) {
+    const w = 1080, h = 1440;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, '#040714');
+    grad.addColorStop(0.55, '#131d42');
+    grad.addColorStop(1, '#1e1b4b');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 110; i++) {
+      g.fillStyle = \`rgba(255,255,255,\${Math.random() * 0.8})\`;
+      g.beginPath();
+      g.arc(Math.random() * w, Math.random() * h * 0.75, Math.random() * 2.2, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    const hex = PALETTES[wish.colorIdx % PALETTES.length][0];
+    g.strokeStyle = hex;
+    g.lineWidth = 3;
+    for (let i = 0; i < 32; i++) {
+      const a = (Math.PI * 2 * i) / 32;
+      g.beginPath();
+      g.moveTo(820 + Math.cos(a) * 35, 310 + Math.sin(a) * 35);
+      g.lineTo(820 + Math.cos(a) * 155, 310 + Math.sin(a) * 155);
+      g.stroke();
+    }
+
+    g.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    g.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+    g.beginPath();
+    g.roundRect(100, 480, w - 200, 620, 36);
+    g.fill(); g.stroke();
+
+    g.fillStyle = '#fde68a';
+    g.font = 'bold 34px "PingFang SC", sans-serif';
+    g.fillText(\`# \${wish.tag}\`, 160, 575);
+
+    g.fillStyle = '#f8fafc';
+    g.font = '44px "PingFang SC", sans-serif';
+    const maxWidth = w - 320;
+    const maxLines = 5;
+    const lines = [];
+    let line = '';
+    for (const ch of String(wish.text || '')) {
+      if (g.measureText(line + ch).width > maxWidth) {
+        lines.push(line);
+        line = ch;
+        if (lines.length === maxLines) break;
+      } else {
+        line += ch;
+      }
+    }
+    if (lines.length < maxLines && line) {
+      lines.push(line);
+    } else if (lines.length === maxLines) {
+      let last = lines[maxLines - 1];
+      while (last.length > 1 && g.measureText(last + '…').width > maxWidth) {
+        last = last.slice(0, -1);
+      }
+      lines[maxLines - 1] = last + '…';
+    }
+
+    let y = 675;
+    for (const l of lines) {
+      g.fillText(l, 160, y);
+      y += 68;
+    }
+
+    g.fillStyle = '#cbd5e1';
+    g.font = '32px "PingFang SC", sans-serif';
+    g.textAlign = 'right';
+    g.fillText(\`—— \${wish.author || '匿名旅人'}\`, w - 160, 1030);
+
+    g.textAlign = 'center';
+    g.fillStyle = '#94a3b8';
+    g.font = '28px "PingFang SC", sans-serif';
+    g.fillText(currentRoom ? \`私密夜空 · \${currentRoom}\` : '零点烟花 · 跨年广场', w / 2, 1260);
+
+    const a = document.createElement('a');
+    a.download = \`跨年贺卡-\${wish.author || '祝福'}.png\`;
+    a.href = c.toDataURL('image/png');
+    a.click();
+    showToast('已生成贺卡，手机端如未自动存图可长按下载');
+  }
+
+  document.getElementById('milestoneBtn').onclick = () => {
+    const count = loadWishes(getCurrentScopeKey()).length;
+    const m3 = count >= 3 ? '✅' : '⬜';
+    const m7 = count >= 7 ? '✅' : '⬜';
+    const m12 = count >= 12 ? '✅' : '⬜';
+    modalBox.innerHTML = \`
+      <h3>夜空收集里程碑（当前 \${count} 条）</h3>
+      <p>
+        \${m3} <strong>3 份祝福</strong>：彩灯点亮<br/>
+        \${m7} <strong>7 份祝福</strong>：夜空飘雪氛围<br/>
+        \${m12} <strong>12 份祝福</strong>：满天星光齐放
+      </p>
+      <div class="modal-actions">
+        <button class="primary" id="msOkBtn">知道了</button>
+      </div>
+    \`;
+    modalBg.classList.add('open');
+    modalBox.querySelector('#msOkBtn').onclick = closeModal;
   };
 
-  fetchRoom();
-  setInterval(fetchRoom, 30000);
+  document.getElementById('ownerBtn').onclick = () => {
+    if (!currentRoom) {
+      modalBox.innerHTML = \`
+        <h3>主人码</h3>
+        <p>跨年广场是公共的，没有主人。点「建我的房间」建一片自己的私密夜空，建房时会生成专属主人码，换手机输码就能找回管理（删留言）。</p>
+        <div class="modal-actions"><button class="primary" id="ownerCloseBtn">知道了</button></div>\`;
+      modalBg.classList.add('open');
+      modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
+      return;
+    }
+    const code = storedOwnerCode();
+    modalBox.innerHTML = \`
+      <h3>夜空主人码（换设备找回管理）</h3>
+      <p>
+        房间：\${escapeHtml(currentRoom)}\${roomOwnerName ? ' · ' + escapeHtml(roomOwnerName) + ' 的夜空' : ''}<br/>
+        管理状态：\${code ? '已激活（可删除留言）' : '未激活'}\${code ? '<br/>本机主人码：<strong>' + escapeHtml(code) + '</strong>' : ''}
+      </p>
+      <div class="row" style="margin-bottom:12px;">
+        <input id="recoverCodeInput" type="text" maxlength="16" placeholder="输入主人码找回权限" style="flex:1;" />
+        <button id="recoverBtn">找回</button>
+      </div>
+      <div class="modal-actions">
+        \${code ? '<button id="copyCodeBtn">复制主人码</button>' : ''}
+        <button id="ownerCloseBtn">关闭</button>
+      </div>
+    \`;
+    modalBg.classList.add('open');
+    modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
+    const copyBtn = modalBox.querySelector('#copyCodeBtn');
+    if (copyBtn) copyBtn.onclick = () => { navigator.clipboard?.writeText(code); showToast('主人码已复制'); };
+    modalBox.querySelector('#recoverBtn').onclick = async () => {
+      const val = modalBox.querySelector('#recoverCodeInput').value.trim().toUpperCase();
+      if (!val) return;
+      try {
+        await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/owner/verify', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code: val })
+        });
+        localStorage.setItem('ny_owner_code_' + currentRoom, val);
+        showToast('已找回夜空主人管理权限');
+        closeModal();
+      } catch (err) { showToast(err.message); }
+    };
+  };
+
+  const roomBoard = document.getElementById('roomBoard');
+  const roomBadge = document.getElementById('roomBadge');
+  const tabSquare = document.getElementById('tabSquare');
+  const tabRoom = document.getElementById('tabRoom');
+
+  function renderRoomBoard() {
+    if (!currentRoom) {
+      roomBoard.classList.remove('show');
+      roomBadge.style.display = 'none';
+      tabSquare.classList.add('active');
+      tabRoom.classList.remove('active');
+      return;
+    }
+    tabRoom.classList.add('active');
+    tabSquare.classList.remove('active');
+    roomBadge.style.display = 'inline';
+    roomBadge.textContent = '房间：' + (roomOwnerName ? roomOwnerName + ' 的夜空 · ' : '') + currentRoom;
+    roomBoard.classList.add('show');
+
+    const list = loadWishes();
+    roomBoard.innerHTML = \`<div style="font-size:12px; color:#fde68a; font-weight:600;">本房间全部留言（\${list.length}）</div>\` +
+      list.map(w => {
+        const locked = isCapsuleLocked(w);
+        return \`<div class="room-item" data-id="\${w.id}">
+          <div style="color:#cbd5e1; margin-bottom:2px;">\${escapeHtml(w.author || '匿名')} · #\${escapeHtml(w.tag)} · ✦ \${w.likes || 0}</div>
+          <div>\${locked ? '🔒 零点解锁时间胶囊' : escapeHtml(w.text)}</div>
+        </div>\`;
+      }).join('');
+    roomBoard.querySelectorAll('.room-item').forEach(item => {
+      item.onclick = () => openWishModal(item.dataset.id);
+    });
+  }
+
+  tabSquare.onclick = () => {
+    currentRoom = null; viewMode = 'square';
+    document.body.classList.remove('composer-open');
+    history.replaceState(null, '', location.pathname);
+    enterScope(true);
+    showToast('已切回跨年广场');
+  };
+
+  tabRoom.onclick = () => {
+    if (!currentRoom) {
+      const last = localStorage.getItem('ny_last_room');
+      if (last) {
+        currentRoom = last; viewMode = 'room';
+        history.replaceState(null, '', '?room=' + encodeURIComponent(currentRoom));
+      } else {
+        viewMode = 'home'; renderProfile();
+        showToast('先输入名字，建一片自己的夜空');
+        return;
+      }
+    }
+    enterScope(true);
+    showToast('私密房间的留言全部封存，零点一起打开');
+  };
+
+  document.getElementById('createRoomBtn').onclick = async () => {
+    const name = document.getElementById('homeNameInput').value.trim() ||
+      document.getElementById('authorInput').value.trim();
+    try { await createMySky(name); } catch (err) { showToast(err.message); }
+  };
+  document.getElementById('homeCreateBtn').onclick = async () => {
+    try { await createMySky(document.getElementById('homeNameInput').value); }
+    catch (err) { showToast(err.message); }
+  };
+  document.getElementById('squareEntry').onclick = () => tabSquare.onclick();
+  document.getElementById('giveBtn').onclick = () => {
+    document.body.classList.add('composer-open');
+    setTimeout(() => document.getElementById('msgInput').focus(), 60);
+  };
+  document.getElementById('inviteBtn').onclick = openInvite;
+
+  document.getElementById('soundBtn').onclick = (e) => {
+    soundOn = !soundOn;
+    e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
+  };
+
+  const cdEl = document.getElementById('countdown');
+  function tickCountdown() {
+    const diff = Math.max(0, APP_CONFIG.unlockTimestamp - Date.now());
+    const d = Math.floor(diff / 86400000);
+    const h = String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0');
+    const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+    const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+    cdEl.textContent = d > 0 ? \`\${d}天 \${h}:\${m}:\${s}\` : \`\${h}:\${m}:\${s}\`;
+  }
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+
+  if (currentRoom) localStorage.setItem('ny_last_room', currentRoom);
+  enterScope(true);
+  setInterval(async () => { await fetchWishes(); renderRoomBoard(); renderProfile(); }, 30000);
 </script>
 </body>
-</html>
-`;
+</html>`;
