@@ -82,16 +82,31 @@ async function rate(req,kv,action){
 async function tokenKey(room){
   return crypto.subtle.importKey('raw',encoder.encode(room.signingKey),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
 }
-async function issue(id,room){
-  const payload=id+'.'+(Date.now()+2*3600000);
+async function issue(id,room,scope='owner'){
+  // Owner tokens last 2h; guest tokens (room-password entry) are short-lived: 1h.
+  const payload=id+'.'+scope+'.'+(Date.now()+(scope==='guest'?3600000:2*3600000));
   const sig=await crypto.subtle.sign('HMAC',await tokenKey(room),encoder.encode(payload));
   return payload+'.'+btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
+async function tokenScope(req,id,room){
+  const auth=req.headers.get('authorization')||'';
+  const scoped=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.(owner|guest)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(auth);
+  if(scoped&&scoped[1]===id&&Number(scoped[3])>Date.now()&&
+    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(scoped[4]),encoder.encode(id+'.'+scoped[2]+'.'+scoped[3])))
+    return scoped[2];
+  // Legacy owner tokens (id.exp.sig, issued before scopes existed) stay valid.
+  const legacy=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(auth);
+  if(legacy&&legacy[1]===id&&Number(legacy[2])>Date.now()&&
+    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(legacy[3]),encoder.encode(id+'.'+legacy[2])))
+    return 'owner';
+  return null;
+}
 async function authorize(req,id,room){
-  const parts=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(req.headers.get('authorization')||'');
-  check(parts && parts[1]===id && Number(parts[2])>Date.now() &&
-    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(parts[3]),encoder.encode(id+'.'+parts[2])),
-    '请重新输入这棵树的主人码',403);
+  check(await tokenScope(req,id,room)==='owner','请重新输入这棵树的主人码',403);
+}
+async function requireRoomAccess(req,id,room){
+  if(!room.roomPasswordHash)return;
+  check(await tokenScope(req,id,room),'这棵树设了房间密码，请先输入密码',403);
 }
 function visible(m,open){
   const {id,author,color,createdAt,hasPhoto}=m;
@@ -151,27 +166,35 @@ async function route(req,env){
   check(kv,'请先绑定 MESSAGES 存储空间',503);
   if(path==='/api/rooms' && post){
     await rate(req,kv,'create');
-    const rawName=(await body(req)).name;
+    const input=await body(req),rawName=input.name;
     check(typeof rawName==='string'&&rawName.trim(),'先给树起个名字');
     const name=clean(rawName,12);
     const roomId=hex(random(12));
+    // Optional room password (4-12 chars): visitors must enter it before
+    // they can view or hang blessings. Only its salted SHA-256 is stored.
+    let roomPasswordHash;
+    if(input.roomPassword!=null&&input.roomPassword!==''){
+      check(typeof input.roomPassword==='string'&&Array.from(input.roomPassword).length>=4&&Array.from(input.roomPassword).length<=12,'房间密码请设 4 到 12 位');
+      roomPasswordHash=await hash('room-password:'+roomId+':'+input.roomPassword);
+    }
     let ownerNumber;
     do{ownerNumber=new DataView(random(4).buffer).getUint32(0)}while(ownerNumber>=4294000000);
     const ownerCode=String(ownerNumber%1000000).padStart(6,'0');
-    const room={name,ownerHash:await hash(ownerCode),signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
+    const room={name,ownerHash:await hash(ownerCode),...(roomPasswordHash?{roomPasswordHash}:{}),signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
     await put(kv,'room:'+roomId,JSON.stringify(room));
-    return json({roomId,name,ownerCode,ownerToken:await issue(roomId,room),url:'https://go.lingdian2027.top/?room='+roomId,now:Date.now()},201);
+    return json({roomId,name,ownerCode,passwordRequired:!!roomPasswordHash,ownerToken:await issue(roomId,room),url:'https://go.lingdian2027.top/?room='+roomId,now:Date.now()},201);
   }
-  const match=/^\/api\/rooms\/([a-f0-9]{24}|666666|888888|100925|101123)(?:\/(owner\/verify|messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
+  const match=/^\/api\/rooms\/([a-f0-9]{24}|666666|888888|100925|101123)(?:\/(owner\/verify|password\/verify|messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
   check(match,'找不到这个地址',404);
   const [,id,action,mid,photo]=match;
   const rk='room:'+id,mk='msg:'+id+':',pk='photo:'+id+':';
   const open=Date.now()>=UNLOCK_AT;
   if(photo) check(open,'跨年零点才能看照片',403);
   const verify=post && action==='owner/verify' && !mid;
+  const passwordVerify=post && action==='password/verify' && !mid;
   const add=post && action==='messages' && !mid;
   const del=method==='DELETE' && action==='messages' && mid && !photo;
-  if(verify||add) await rate(req,kv,verify?'verify':'message');
+  if(verify||passwordVerify||add) await rate(req,kv,verify?'verify':passwordVerify?'password':'message');
   const data=post?await body(req):{};
   // Preset lucky-number rooms: seeded lazily on first visit, only if absent,
   // so existing messages/owner data are never overwritten. Owner code = room id,
@@ -188,15 +211,29 @@ async function route(req,env){
     const room=await kv.get(rk,'json');
     check(room,'还没找到这棵树，稍后再试试',404);
     if(get && !action){
+      const passwordRequired=!!room.roomPasswordHash;
+      if(passwordRequired&&!(await tokenScope(req,id,room))){
+        // Locked view: name only, no counts, no ornaments, until the
+        // visitor enters the room password (owner token also opens it).
+        return json({roomId:id,name:room.name,passwordRequired:true,locked:true,msgCount:0,photoCount:0,
+          now:Date.now(),unlockAt:UNLOCK_AT,unlocked:open,messages:[]});
+      }
       const rows=await readMessages(kv,room.msgIds.map(x=>mk+x));
-      return json({roomId:id,name:room.name,msgCount:room.msgCount,photoCount:room.photoCount,
+      return json({roomId:id,name:room.name,passwordRequired,locked:false,msgCount:room.msgCount,photoCount:room.photoCount,
         now:Date.now(),unlockAt:UNLOCK_AT,unlocked:open,messages:rows.map(m=>visible(m,open))});
+    }
+    if(passwordVerify){
+      check(room.roomPasswordHash,'这棵树没有设房间密码');
+      check(typeof data.roomPassword==='string'&&
+        await hash('room-password:'+id+':'+data.roomPassword)===room.roomPasswordHash,'房间密码不对，请再核对一下',403);
+      return json({guestToken:await issue(id,room,'guest'),passwordRequired:true});
     }
     if(verify){
       check(typeof data.ownerCode==='string' && await hash(data.ownerCode.trim().toUpperCase())===room.ownerHash,'主人码不对，请再核对一下',403);
       return json({ownerToken:await issue(id,room)});
     }
     if(add){
+      await requireRoomAccess(req,id,room);
       const author=clean(data.author,12,'匿名好友'),text=clean(data.text,120),pic=photoData(data.photo);
       // One blessing per user per tree: KV marker keyed by hashed IP.
       // Cleared when the owner deletes that blessing, so they can re-hang.
@@ -219,6 +256,7 @@ async function route(req,env){
     }
     if(del || (get && photo && action==='messages')){
       if(del) await authorize(req,id,room);
+      else await requireRoomAccess(req,id,room);
       check(room.msgIds.includes(mid),'找不到这份祝福',404);
       if(del){
         const msg=await kv.get(mk+mid,'json');
@@ -372,9 +410,10 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 </main>
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
-<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
+<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><input id="roomPassword" type="password" maxlength="12" autocomplete="off" placeholder="房间密码（可选，4-12 位）"><p>不填则持链接即可进；填了朋友需输密码才能看和挂祝福，请把密码另行告诉朋友。</p><button class="btn red" id="create">种下新年树</button></div>
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
-<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
+<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><p id="specialHint" hidden>提示：靓号房的主人码与房号相同，知道链接的人可能猜到并认领删留言，重要祝福请谨慎。</p><button id="verify" class="btn red">认领我的树</button></div>
+<div id="passwordBox" hidden><p>这棵树设了房间密码，输入后才能看和挂祝福。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码（4-12 位）"><button id="unlockRoom" class="btn red">进入这棵树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
 <input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
 <button id="pick" class="link">＋ 附一张照片</button><img hidden id="preview" alt="照片预览"><button hidden id="remove" class="link">移除照片</button>
@@ -397,9 +436,11 @@ function hasBlessed(){return !!(id&&read('blessed:'+id))}
 let timer,offset=0,visitor=new URLSearchParams(location.search).has('room');
 let id=visitor?new URLSearchParams(location.search).get('room'):read('room');
 if(visitor&&read('room')===id)visitor=false;
-let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),photo='',sound=read('sound')==='on',audio,lastPop=0,loading=false,checking=false;
+let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),guestToken=read('guestToken:'+id),photo='',sound=read('sound')==='on',audio,lastPop=0,loading=false,checking=false;
 const path=()=>'/api/rooms/'+id;
 const link=()=>'https://go.lingdian2027.top/?room='+id;
+const accessToken=()=>token||guestToken;
+const specialRoom=()=>['666666','888888','100925','101123'].includes(id);
 function say(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function show(box,title){
   if(sound)bgmSync();
@@ -608,9 +649,9 @@ function render(mode){
   $('title').textContent=visitor?room.name+' 的新年树':'我的新年树';
   // 树主只负责取名建树和邀请朋友，不给自己的树留言；访客才写祝福。
   const blessed=visitor&&hasBlessed();
-  $('primary').textContent=blessed?'你已经挂过祝福啦':visitor?'给 TA 挂个祝福':'给新年树起个名字';
+  $('primary').textContent=room.locked?'输入密码看这棵树':blessed?'你已经挂过祝福啦':visitor?'给 TA 挂个祝福':'给新年树起个名字';
   $('primary').className=visitor&&!blessed?'btn red':'btn';
-  $('primary').disabled=blessed;
+  $('primary').disabled=blessed&&!room.locked;
   $('primary').hidden=!visitor&&!!id;
   $('invite').hidden=visitor;$('steps').hidden=visitor;$('recover').hidden=!id;
   const ownRoom=read('room');
@@ -630,9 +671,10 @@ async function refresh(){
   const old=id;
   try{
     if(id){
-      const value=await api(path());
+      const value=await api(path(),'GET',undefined,accessToken());
       if(id!==old)return;
       room=value;
+      if(room.locked&&visitor){render('snapshot');askPassword();return}
       const marked=read('blessed:'+id),markedAt=Number(read('blessedAt:'+id)||0);
       if(marked&&marked!=='1'&&Date.now()-markedAt>120000&&!room.messages.some(m=>m.id===marked)){forget('blessed:'+id);forget('blessedAt:'+id)}
       render('snapshot');
@@ -642,13 +684,15 @@ async function refresh(){
     }
   }catch(e){say(e.message)}finally{loading=false}
 }
-function start(){$('name').value='';show('nameBox','给新年树起个名字');$('name').focus()}
+function start(){$('name').value='';$('roomPassword').value='';show('nameBox','给新年树起个名字');$('name').focus()}
 function wish(){
+  if(room.locked)return askPassword();
   if(!visitor)return id?share():start();
   if(hasBlessed())return say('你已经挂过祝福啦，一棵树只能挂一份');
   $('privacy').textContent=room.unlocked?'持链接的朋友都能看到留言和照片':'北京时间 1 月 1 日零点后，持链接的朋友都能看到留言和照片';
   show('editBox','给 TA 挂个祝福');
 }
+function askPassword(){$('roomPin').value='';show('passwordBox','输入房间密码');$('roomPin').focus()}
 function share(){$('manual').hidden=true;show('shareBox','邀请朋友送祝福')}
 $('primary').onclick=()=>visitor?wish():start();
 $('invite').onclick=()=>id?share():start();
@@ -659,22 +703,29 @@ $('successMine').onclick=()=>location.href='/';
 bind('create',async()=>{
   const name=$('name').value.trim();
   if(!name){say('先给树起个名字');$('name').focus();return}
-  const r=await api('/api/rooms','POST',{name});
+  const roomPassword=$('roomPassword').value;
+  if(roomPassword&&(Array.from(roomPassword).length<4||Array.from(roomPassword).length>12)){say('房间密码请设 4 到 12 位');$('roomPassword').focus();return}
+  const r=await api('/api/rooms','POST',roomPassword?{name,roomPassword}:{name});
   id=r.roomId;visitor=false;token=r.ownerToken;
   save('room',id);save('token:'+id,token);
-  room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock};
+  room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock,passwordRequired:r.passwordRequired,locked:false};
   $('code').textContent=r.ownerCode;$('roomLink').textContent=r.url;
   show('codeBox','请保存你的主人码');render('created');
   try{history.replaceState(null,'','/')}catch(e){}
 });
 $('saved').onclick=()=>{close();share()};
-function recover(){$('pin').value='';show('verifyBox','输入主人码')}
+function recover(){$('pin').value='';$('specialHint').hidden=!specialRoom();show('verifyBox','输入主人码')}
 $('recover').onclick=recover;
 bind('verify',async()=>{
   const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value});
   token=r.ownerToken;save('token:'+id,token);save('room',id);visitor=false;$('pin').value='';
   close();render();await refresh();list();
   try{history.replaceState(null,'','/')}catch(e){}
+});
+bind('unlockRoom',async()=>{
+  const r=await api(path()+'/password/verify','POST',{roomPassword:$('roomPin').value});
+  guestToken=r.guestToken;save('guestToken:'+id,guestToken);$('roomPin').value='';
+  close();await refresh();
 });
 function limit(el,max){el.value=Array.from(el.value).slice(0,max).join('');return Array.from(el.value).length}
 for(const k of ['author','name'])$(k).oninput=()=>limit($(k),12);
@@ -722,7 +773,7 @@ bind('send',async()=>{
   }catch(e){}
   const target=id;
   let r;
-  try{r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo})}
+  try{r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo},accessToken())}
   catch(e){
     if(/已经.*挂过祝福/.test(e.message||'')){save('blessed:'+target,'1');close();render()}
     throw e;
@@ -744,6 +795,7 @@ bind('send',async()=>{
   if(editing && id===target && $('shade').hidden)show('successBox','祝福挂好啦！');
 });
 function list(focus){
+  if(room.locked)return askPassword();
   show('listBox',room.unlocked?'树上的祝福':'封存中的祝福');
   $('summary').textContent=room.msgCount?(room.unlocked?'新年快乐！':'北京时间 2027 年 1 月 1 日零点拆开'):(visitor?'还没有祝福，来挂第一份吧':'还没有祝福，邀请朋友来挂第一份吧');
   const rows=$('rows');rows.textContent='';
@@ -754,7 +806,10 @@ function list(focus){
     const author=document.createElement('strong');author.textContent=m.author+(m.hasPhoto?' 📷':'');row.appendChild(author);
     if(room.unlocked){
       const p=document.createElement('p');p.textContent=m.text||'正在同步，请稍后再看';row.appendChild(p);
-      if(m.hasPhoto){const img=new Image();img.loading='lazy';img.alt='祝福照片';img.src=path()+'/messages/'+m.id+'/photo';row.appendChild(img)}
+      if(m.hasPhoto){const img=new Image();img.loading='lazy';img.alt='祝福照片';row.appendChild(img);
+        fetch(path()+'/messages/'+m.id+'/photo',{headers:accessToken()?{Authorization:'Bearer '+accessToken()}:{}})
+          .then(r=>r.ok?r.blob():Promise.reject(new Error('photo')))
+          .then(b=>img.src=URL.createObjectURL(b)).catch(()=>img.remove())}
     }
     if(!visitor){
       const btn=document.createElement('button');btn.className='link';btn.textContent='删除';
