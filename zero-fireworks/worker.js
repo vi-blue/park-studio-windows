@@ -244,7 +244,7 @@ const PAGE=String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>零点新年树 · 2027</title>
-<link rel="preload" href="/assets/tree.webp?v=bare1" as="image">
+<link rel="preload" href="/assets/tree.webp?v=55" as="image">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#121629;color:#ffefcd;font:15px/1.6 system-ui,"PingFang SC",sans-serif}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
@@ -314,7 +314,7 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <main>
 <header><small>✦　零点 · 2027　✦</small><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
 <h1 id="title">我的新年树</h1><div id="clock">正在对时…</div></header>
-<div id="scene"><img id="tree" src="/assets/tree.webp?v=bare1" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
+<div id="scene"><img id="tree" src="/assets/tree.webp?v=55" alt="雪夜里小兔子正在树上挂心愿牌" onload="this.className='ready'">
 <div id="veil"></div><div id="fx"></div><div id="tags"></div>
 <button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
 <footer><div id="steps"><i>1</i>写下心愿　›　<i>2</i>好友送祝福　›　<i>3</i>零点拆开</div>
@@ -651,7 +651,7 @@ bind('make',async()=>{
   $('make').textContent='正在制作海报…';
   try{
     const url=link(),name=room.name;
-    const tree=await imageFrom('/assets/tree.webp?v=bare1');
+    const tree=await imageFrom('/assets/tree.webp?v=55');
     function paint(qr){
       const c=document.createElement('canvas');c.width=1080;c.height=1920;
       const g=c.getContext('2d');g.fillStyle='#48101a';g.fillRect(0,0,1080,1920);g.drawImage(tree,0,0,1080,1620);
