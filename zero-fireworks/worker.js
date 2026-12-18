@@ -294,11 +294,11 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 #clock b{color:#ffce68;font:700 18px Georgia,"Times New Roman",serif;margin:0 3px;font-variant-numeric:tabular-nums;text-shadow:0 1px 6px rgba(255,180,60,.35)}
 #scene{position:relative;margin:-40px 0 0;min-height:min(152vw,821px);overflow:hidden;background:linear-gradient(180deg,#6d28c9,#341060 82%);flex:1 1 auto;isolation:isolate}
 #tree,#veil,#sky,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom}
-#tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
-#veil{background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
-#sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;left:14px;bottom:92px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
+#tree{z-index:0;transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
+#veil{z-index:1;background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
+#sky,#fx{pointer-events:none}#sky{z-index:2;display:block;mix-blend-mode:screen;opacity:.94}#fx{z-index:3}#sign{position:absolute;left:14px;bottom:92px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
 #sign b{font: bold 17px Georgia;color:#bf1621}
-#tags{isolation:isolate;pointer-events:none;--unit:1px}
+#tags{z-index:4;isolation:isolate;pointer-events:none;--unit:1px}
 .tag{position:absolute;display:flex;align-items:flex-start;justify-content:center;pointer-events:auto;width:var(--plate);margin-left:calc(var(--plate) * -.5);outline-offset:3px;line-height:1;touch-action:manipulation}
 .tag:focus,.tag:hover,.tag.front{z-index:1000!important}
 .tag:active{transform:none}
@@ -345,7 +345,9 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 .row img,#preview{display:block;max-width:100%;max-height:320px;border-radius:10px;margin:8px auto}
 #poster{display:block;width:100%;max-height:63vh;object-fit:contain;-webkit-touch-callout:default}
 #toast{position:fixed;z-index:9;bottom:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:10px 17px;border-radius:15px;color:#fff8e7;background:rgba(52,16,96,.93);text-align:center}
-@media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake,#sky{display:none}}
+/* Desktop Windows often reports reduced motion when animation effects are off;
+   keep the requested snow/fireworks visible, just gentler. */
+@media(prefers-reduced-motion:reduce){.tag,.light,.star{animation:none}.flake{animation-duration:18s!important;opacity:.78!important}#sky{display:block}}
 </style></head><body>
 <main>
 <header><small>✦　零点 · 2027　✦</small><span id="soundTip">点这里打开音乐</span><button id="sound" aria-label="切换声音">♫</button><audio id="bgm" src="/assets/bgm.mp3" loop preload="none"></audio>
@@ -790,9 +792,9 @@ bind('make',async()=>{
 (function skyFx(){
   const cv=$('sky');
   if(!cv||!cv.getContext)return;
-  if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const reducedMotion=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
   const g=cv.getContext('2d'),hues=[8,42,335,205,265];
-  let W=0,H=0,parts=[],rockets=[],flashes=[],last=0,nextLaunch=750,raf=0,ci=0;
+  let W=0,H=0,parts=[],rockets=[],flashes=[],last=0,nextLaunch=350,raf=0,ci=0;
   let mask=null,maskW=0,maskH=0,maskFromImage=false;
   function clamp01(v){return v<0?0:v>1?1:v}
   // The hero image is opaque, so the fireworks cannot literally sit behind it.
@@ -854,12 +856,12 @@ bind('make',async()=>{
       vy:-Math.sqrt(2*grav*Math.max(40,startY-targetY)),
       hue:hues[ci++%hues.length],emit:0
     });
-    nextLaunch=now+2400+Math.random()*2100;
+    nextLaunch=now+(reducedMotion?3600+Math.random()*1800:2400+Math.random()*2100);
   }
   function boom(r){
     const scale=Math.max(.72,Math.min(1.15,Math.min(W,H)/390));
     flashes.push({x:r.x,y:r.y,hue:r.hue,life:0,max:230,r:(34+Math.random()*14)*scale});
-    const n=58+Math.floor(Math.random()*18);
+    const n=(reducedMotion?38:58)+Math.floor(Math.random()*18);
     for(let i=0;i<n;i++){
       const layer=Math.random();
       const speedFactor=layer<.58?.78+Math.random()*.24:(layer<.9?.34+Math.random()*.42:1.02+Math.random()*.18);
