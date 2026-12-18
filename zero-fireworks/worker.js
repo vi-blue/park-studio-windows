@@ -403,7 +403,8 @@ footer{position:absolute;left:0;right:0;bottom:0;z-index:8;padding:0 17px calc(6
 #steps{font-size:12.5px;margin:8px 0 2px;color:#fff8e7}#steps i{font:italic 16px Georgia;color:#ffce68;margin:0 4px}
 .actions{display:flex;gap:10px}.btn{display:block;flex:1;border-radius:16px;padding:clamp(10px,2.8vw,12px) 4px;background:linear-gradient(#fff8e7,#ffe9bd);color:#a31d14;font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,206,104,.65),0 4px 10px rgba(43,10,80,.38);font-size:clamp(14px,3.9vw,17px)}
 .red{background:linear-gradient(#f04e7d,#c21847);color:#fff8e7}.link{text-decoration:underline;text-underline-offset:4px;padding:1px 2px;font-size:12px;color:#a31d14}
-#footMeta{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:4px;min-height:16px}
+#footMeta{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:6px;min-height:16px;flex-wrap:wrap}
+#searchRoom{font-size:16px;font-weight:800;color:#fff8e7;background:linear-gradient(#7b2ff7,#4b1d9e);border:2px solid #ffce68;border-radius:999px;padding:9px 22px;box-shadow:0 4px 14px rgba(43,10,80,.5);text-decoration:none}
 #legacy{margin:0;font-size:10px;line-height:1.3;color:rgba(61,34,102,.62)}
 #shade{position:fixed;inset:0;background:rgba(38,10,74,.78);z-index:5;display:flex;align-items:center;justify-content:center;padding:16px}
 section{width:100%;max-width:400px;max-height:90vh;max-height:90dvh;overflow:auto;background:#fff8e7;color:#3d2266;padding:25px 20px 20px;border-radius:22px;box-shadow:inset 0 0 0 4px rgba(255,206,104,.55);text-align:center}
@@ -423,13 +424,13 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
 <button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
 <footer><div class="actions"><button id="primary" class="btn">给新年树起个名字</button><button id="invite" class="btn red">邀请朋友送祝福</button></div>
-<div id="footMeta"><button class="link" id="searchRoom" hidden>搜房间号</button><button class="link" id="mine" hidden>我也要一棵</button><button class="link" id="recover" hidden>我是树主，输入主人码</button><p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></div></footer>
+<div id="footMeta"><button id="searchRoom" hidden>🔍 搜房间号</button><button class="link" id="mine" hidden>我也要一棵</button><button class="link" id="recover" hidden>我是树主，输入主人码</button><p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></div></footer>
 </main>
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
 <div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><input id="roomPassword" type="password" required minlength="4" maxlength="12" autocomplete="off" placeholder="房间密码（必填，4-12 位）"><p>专属链接和海报二维码免密码直接进；搜房间号进入需输这个密码。</p><button class="btn red" id="create">种下新年树</button></div>
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
-<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><p id="specialHint" hidden>提示：靓号房的主人码与房号相同，知道链接的人可能猜到并认领删留言，重要祝福请谨慎。</p><button id="verify" class="btn red">认领我的树</button></div>
+<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
 <div id="passwordBox" hidden><p>这棵树设了房间密码，输入后才能看和挂祝福。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码（4-12 位）"><button id="unlockRoom" class="btn red">进入这棵树</button></div>
 <div id="searchBox" hidden><p>输入房间号，进去后输房间密码就能挂祝福。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号（6 位靓号或完整房间号）"><button id="goSearch" class="btn red">去这棵树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
@@ -738,7 +739,7 @@ bind('create',async()=>{
   try{history.replaceState(null,'','/')}catch(e){}
 });
 $('saved').onclick=()=>{close();share()};
-function recover(){$('pin').value='';$('specialHint').hidden=!specialRoom();show('verifyBox','输入主人码')}
+function recover(){$('pin').value='';show('verifyBox','输入主人码')}
 $('recover').onclick=recover;
 bind('verify',async()=>{
   const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value});
