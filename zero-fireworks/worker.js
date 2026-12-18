@@ -1,4 +1,5 @@
-// 零点烟花 v3.3 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// 零点烟花 v3.4 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// v3.4：分享走 go 优选线路+OG 卡片、点夜空放烟花、秒级倒计时、留言可附照片（封存到零点）、骨架屏与接口重试。
 // 界面来自 Gemini 版（广场/私密房间双模式、canvas 烟花、能量条、贺卡导出），
 // 数据全部走服务器 KV：留言跨手机同步，时间胶囊与私密房间留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
@@ -8,6 +9,8 @@ const DEFAULT_UNLOCK = '2026-12-31T16:00:00.000Z'; // 北京时间 2027-01-01 00
 const SQUARE_ID = 'square';
 const MAX_MESSAGES = 200;      // 私密房间上限
 const MAX_SQUARE = 500;        // 广场上限
+const MAX_PHOTO_BYTES = 200 * 1024; // 单张照片上限 200KB（前端先压缩）
+const MAX_PHOTOS_PER_ROOM = 50;     // 每片夜空照片数上限，防 KV 被撑爆
 const TAGS = ['暴富金星', '浪漫粉樱', '晴空蔚蓝', '平安翡翠'];
 const BLOCKED = ['刷单', '赌博', '博彩', '色情', '裸聊', '代开发票', '办证', '网贷', '兼职日结', '加我微信', '加微信赚钱', 'http://', 'https://', 'www.'];
 const SQUARE_SEED = [
@@ -55,6 +58,19 @@ async function ownerCodeOk(room, code) {
 }
 function clean(value, max) {
   return String(value == null ? '' : value).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+// 照片校验：只收 jpeg/png/webp 的 data URL，解码后不超过 200KB。返回 null=没照片，false=不合格
+function validPhoto(photo) {
+  if (photo == null || photo === '') return null;
+  if (typeof photo !== 'string') return false;
+  const m = photo.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return false;
+  const b64 = m[2];
+  if (b64.length % 4 !== 0) return false;
+  const pad = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+  const bytes = (b64.length / 4) * 3 - pad;
+  if (bytes <= 0 || bytes > MAX_PHOTO_BYTES) return false;
+  return photo;
 }
 function hasBlocked(text) {
   const lower = text.toLowerCase();
@@ -112,10 +128,13 @@ function pubMessage(m, unlocked) {
     colorIdx: m.colorIdx != null ? m.colorIdx : (m.color || 0),
     tag: m.tag || TAGS[(m.colorIdx != null ? m.colorIdx : (m.color || 0)) % TAGS.length],
     capsule, locked,
+    hasPhoto: !!m.photo,
     likes: m.likes || 0,
     created: m.created, createdAt: m.created
   };
   if (!locked) pub.text = m.text;
+  // 照片一律封存到零点：未解锁时绝不下发 photo 数据，只告诉前端「有照片」
+  if (unlocked && m.photo) pub.photo = m.photo;
   return pub;
 }
 
@@ -164,13 +183,17 @@ async function handleApi(request, env, url) {
     const tag = TAGS.includes(body.tag) ? body.tag : TAGS[colorIdx];
     const capsule = room.square ? body.capsule === true : true;
     if (!text) return json({ error: '先写一句话再封存' }, 400);
+    const photo = validPhoto(body.photo);
+    if (photo === false) return json({ error: '照片太大了或格式不对，换一张小一点的' }, 400);
     if (hasBlocked(author) || hasBlocked(text)) return json({ error: '内容里有不能用的词，改一下再发' }, 400);
     const existing = await listMessages(env, parts[2]);
     if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这片夜空已经挂满了' }, 400);
+    if (photo && existing.filter(m => m.photo).length >= MAX_PHOTOS_PER_ROOM) return json({ error: '这片夜空的照片已经挂满了，不带照片也能留言' }, 400);
     const msg = {
       id: randId(10), from: author, author, color: colorIdx, colorIdx, tag, text,
       capsule, likes: 0, created: now
     };
+    if (photo) msg.photo = photo;
     await env.MESSAGES.put('msg:' + parts[2] + ':' + msg.id, JSON.stringify(msg));
     return json({ ok: true, message: pubMessage(msg, unlocked), count: existing.length + 1 });
   }
@@ -226,6 +249,15 @@ const HTML = `<!DOCTYPE html>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>零点烟花 · 我的零点夜空</title>
+  <meta name="description" content="建一片夜空，让朋友把话留在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="零点烟花" />
+  <meta property="og:title" content="零点烟花 · 朋友的话，零点一起打开" />
+  <meta property="og:description" content="来我的夜空留一句话吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
+  <meta property="og:url" content="https://go.lingdian2027.top/" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="零点烟花 · 朋友的话，零点一起打开" />
+  <meta name="twitter:description" content="来我的夜空留一句话吧。零点前只能看到谁来过，零点一起打开。" />
   <script>
   // 微信兼容兜底（ES5）：主脚本报错/旧内核不支持新语法时不白屏
   window.__bootOk=false;
@@ -808,6 +840,27 @@ const HTML = `<!DOCTYPE html>
     .modal-actions button.primary { font-size: 19px; font-weight: 700; padding: 18px; }
     .modal-actions button.plain { background: none; border: none; color: var(--muted);
       font-size: 14px; text-decoration: underline; padding: 6px; }
+
+    /* ===== v3.4：骨架屏 / 网络提示 / 照片 ===== */
+    #skeleton { position: fixed; left: 50%; top: 34vh; transform: translateX(-50%); z-index: 5;
+      text-align: center; color: #cbd5e1; font-size: 15px; pointer-events: none; }
+    #skeleton .sk-bar { width: 180px; height: 14px; margin: 12px auto; border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.08), rgba(255,255,255,0.28), rgba(255,255,255,0.08));
+      background-size: 200% 100%; animation: skPulse 1.2s ease-in-out infinite; }
+    #skeleton .sk-bar.short { width: 110px; }
+    @keyframes skPulse { from { background-position: 120% 0; } to { background-position: -80% 0; } }
+    #netError { position: fixed; left: 50%; bottom: 170px; transform: translateX(-50%); z-index: 14;
+      display: none; width: min(420px, calc(100% - 32px)); text-align: center; padding: 14px 16px;
+      border-radius: 16px; background: rgba(69,10,10,0.88); border: 1px solid rgba(248,113,113,0.55);
+      font-size: 15px; line-height: 1.6; }
+    #netError button { margin-top: 10px; width: 100%; padding: 13px; font-size: 17px; font-weight: 700;
+      border-radius: 12px; border: none; background: linear-gradient(135deg, #f59e0b, #ec4899); color: #fff; }
+    #photoRow { display: flex; align-items: center; gap: 10px; }
+    #photoPreview { display: none; width: 54px; height: 54px; object-fit: cover; border-radius: 12px;
+      border: 1px solid var(--border); }
+    #photoRemove { display: none; }
+    .wish-photo { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 14px; margin: 10px 0; }
+    .room-item img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -827,6 +880,8 @@ const HTML = `<!DOCTYPE html>
   </script>
 
   <canvas id="sky"></canvas>
+  <div id="skeleton"><div>正在打开夜空…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+  <div id="netError"><div id="netErrorMsg">网络不太好，没打开。</div><button id="netRetryBtn">再试一次</button></div>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
   <div id="bigFwBadge">🎆 12 个朋友集齐了，零点有大烟花</div>
@@ -894,6 +949,12 @@ const HTML = `<!DOCTYPE html>
       <span class="input-wrap author-wrap"><input id="authorInput" type="text" maxlength="12" placeholder="你的名字（不写也行）" /><span class="char-count" id="authorCount">0/12</span></span>
       <button type="submit" class="primary" id="submitBtn">挂上去</button>
     </div>
+    <div id="photoRow">
+      <button type="button" class="small-link" id="photoBtn">加一张照片（可不加，零点一起打开）</button>
+      <img id="photoPreview" alt="照片预览" />
+      <button type="button" class="small-link" id="photoRemove">不要这张了</button>
+      <input type="file" id="photoInput" accept="image/*" style="display:none;" />
+    </div>
     <div class="subrow">
       <label class="check-inline" id="capsuleLabel">
         <input type="checkbox" id="capsuleCheck" />
@@ -935,6 +996,7 @@ const HTML = `<!DOCTYPE html>
     var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
     document.body.removeChild(ta);
     showToast(ok?okMsg:'复制失败，长按链接手动复制');
+    return ok;
   }
   const PALETTES = [
     ['#fbbf24', '#f97316', '#fef08a'],
@@ -988,26 +1050,45 @@ const HTML = `<!DOCTYPE html>
   function isCurrentUserOwner() { return Boolean(currentRoom && storedOwnerCode()); }
   function loadWishes() { return wishesCache; }
   function saveWishes() { /* 服务器为准，本地不存留言 */ }
-  async function api(path, opts) {
+  async function apiOnce(path, opts) {
     opts = opts || {};
     let timer = null;
-    if (window.AbortController && !opts.signal) {
+    const o = {};
+    for (const k in opts) o[k] = opts[k];
+    if (window.AbortController) {
       const ctrl = new AbortController();
-      opts.signal = ctrl.signal;
+      o.signal = ctrl.signal;
       timer = setTimeout(() => ctrl.abort(), 10000);
     }
     let r;
     try {
       r = await Promise.race([
-        fetch(path, opts),
+        fetch(path, o),
         new Promise((_, rej) => setTimeout(() => rej(new Error('网络超时，检查一下再试')), 12000))
       ]);
     } finally { if (timer) clearTimeout(timer); }
     let d = {};
     try { d = await r.json(); } catch (e) {}
-    if (!r.ok) throw new Error(d.error || '请求失败，检查一下网络');
+    if (!r.ok) { const err = new Error(d.error || '请求失败，检查一下网络'); err.status = r.status; throw err; }
     return d;
   }
+  async function api(path, opts) {
+    // 只读请求失败自动重试一次；留言/建房不自动重试，免得重复挂两遍
+    const method = ((opts && opts.method) || 'GET').toUpperCase();
+    try { return await apiOnce(path, opts); }
+    catch (e) {
+      if (method !== 'GET' || (e.status && e.status < 500)) throw e;
+      await new Promise(res => setTimeout(res, 800));
+      return apiOnce(path, opts);
+    }
+  }
+  function hideSkeleton() { const sk = document.getElementById('skeleton'); if (sk) sk.style.display = 'none'; }
+  function showNetError(msg) {
+    const box = document.getElementById('netError');
+    document.getElementById('netErrorMsg').textContent = msg || '网络不太好，没打开。';
+    box.style.display = 'block';
+  }
+  function hideNetError() { document.getElementById('netError').style.display = 'none'; }
   async function fetchWishes() {
     try {
       const d = await api('/api/rooms/' + encodeURIComponent(scopeId()));
@@ -1018,9 +1099,12 @@ const HTML = `<!DOCTYPE html>
         id: m.id, author: m.author || m.from || '匿名',
         colorIdx: (m.colorIdx != null ? m.colorIdx : m.color) || 0,
         tag: m.tag || '', text: m.text || '', capsule: !!m.capsule, locked: !!m.locked,
-        likes: m.likes || 0, createdAt: m.createdAt || m.created || 0
+        likes: m.likes || 0, createdAt: m.createdAt || m.created || 0,
+        hasPhoto: !!m.hasPhoto, photo: m.photo || ''
       }));
-    } catch (e) { showToast(e.message); }
+      hideNetError();
+    } catch (e) { showNetError('网络不太好，夜空没打开。点下面再试一次。'); }
+    hideSkeleton();
     return wishesCache;
   }
   function syncCapsuleUI() {
@@ -1077,7 +1161,7 @@ const HTML = `<!DOCTYPE html>
       el.style.left = pos.x + 'vw'; el.style.top = pos.y + 'vh';
       el.style.setProperty('--orb', PALETTES[w.colorIdx % PALETTES.length][0]);
       const who = document.createElement('span'); who.className = 'who';
-      who.textContent = w.author || '匿名好友';
+      who.textContent = (w.author || '匿名好友') + (w.hasPhoto ? ' 📷' : '');
       const orb = document.createElement('span'); orb.className = 'orb';
       orb.style.animationDelay = (idx % 7) * 0.3 + 's';
       el.appendChild(orb); el.appendChild(who);
@@ -1157,13 +1241,18 @@ const HTML = `<!DOCTYPE html>
       layer.appendChild(f);
     }
   })();
-  function roomLink() { return location.origin + location.pathname + '?room=' + encodeURIComponent(currentRoom); }
+  const SHARE_ORIGIN = 'https://go.lingdian2027.top';
+  function roomLink() { return SHARE_ORIGIN + '/?room=' + encodeURIComponent(currentRoom); }
+  function inviteText() {
+    return '来我的夜空留一句话吧，零点前我只能看到你来过，写了什么零点才能看到。' +
+      '微信里点继续访问就能打开：' + roomLink();
+  }
   async function copyText(t, okMsg) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      try { await navigator.clipboard.writeText(t); showToast(okMsg); return; }
+      try { await navigator.clipboard.writeText(t); showToast(okMsg); return true; }
       catch (e) {}
     }
-    copyFallback(t, okMsg);
+    return copyFallback(t, okMsg);
   }
   function drawPoster() {
     return new Promise((resolve) => {
@@ -1221,14 +1310,14 @@ const HTML = `<!DOCTYPE html>
   async function openInvite() {
     if (!currentRoom) { showToast('先建一片自己的夜空再邀请朋友'); return; }
     const link = roomLink();
-    modalBox.innerHTML = '<h3>邀请朋友</h3><p>把链接发给朋友。他们留的话你零点才能看到。</p>' +
+    modalBox.innerHTML = '<h3>邀请朋友</h3><p>把邀请发给朋友。他们留的话你零点才能看到。微信里点继续访问就能打开。</p>' +
       '<div class="row" style="margin-bottom:12px;"><input id="inviteLinkInput" readonly value="' + escapeHtml(link) + '" style="flex:1;" /></div>' +
       '<div id="posterSlot"><p style="color:#94a3b8;">海报生成中…</p></div>' +
       '<div class="modal-actions"><button class="primary" id="copyInviteBtn">复制链接</button>' +
       '<button id="dlPosterBtn">保存海报</button><button class="plain" id="inviteCloseBtn">关闭</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#inviteCloseBtn').onclick = closeModal;
-    modalBox.querySelector('#copyInviteBtn').onclick = () => copyText(link, '链接已复制，发给朋友吧');
+    modalBox.querySelector('#copyInviteBtn').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
     const dataUrl = await drawPoster();
     const slot = modalBox.querySelector('#posterSlot');
     if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="分享海报" /><p style="font-size:12px;color:#94a3b8;">长按图片保存，发朋友圈</p>';
@@ -1260,7 +1349,7 @@ const HTML = `<!DOCTYPE html>
       '<button class="plain" id="createCloseBtn">先看看我的夜空</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#createCloseBtn').onclick = closeModal;
-    modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(roomLink(), '链接已复制，发给朋友吧');
+    modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
     modalBox.querySelector('#copyOwnerBtn').onclick = () => copyText(d.ownerCode, '主人码已复制');
     modalBox.querySelector('#posterBtn2').onclick = openInvite;
     return d;
@@ -1405,6 +1494,24 @@ const HTML = `<!DOCTYPE html>
     const cIdx = colorIdx !== null ? colorIdx : Math.floor(Math.random() * PALETTES.length);
     const sh = shape || SHAPES[Math.floor(Math.random() * SHAPES.length)];
     rockets.push(new Rocket(nx * W, ny * H, power, cIdx, sh, wish));
+  }
+  // 点夜空任意处放一朵小烟花（按钮/输入框/弹窗上不放，免得误触）
+  let lastTapFw = 0;
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError')) return;
+    const nowMs = performance.now();
+    if (nowMs - lastTapFw < 160 || particles.length > 420) return; // 轻量限流，不卡
+    lastTapFw = nowMs;
+    explode(e.clientX, e.clientY, Math.floor(Math.random() * PALETTES.length), 'peony', 0.55);
+  });
+  function celebrateFireworks(colorIdx) {
+    for (let i = 0; i < 5; i++) {
+      setTimeout(() => {
+        launchFirework(0.18 + Math.random() * 0.64, 0.16 + Math.random() * 0.26, 1.3,
+          colorIdx != null ? colorIdx : null);
+      }, i * 220);
+    }
   }
 
   let energy = 35;
@@ -1589,6 +1696,67 @@ const HTML = `<!DOCTYPE html>
   const updateMsgCount = bindCharCount('msgInput', 'msgCount', 120, 100);
   const updateAuthorCount = bindCharCount('authorInput', 'authorCount', 12, 10);
 
+  // 照片：选图后前端压缩到 200KB 以内再发，零点前服务器不下发
+  let pendingPhoto = '';
+  function setPendingPhoto(dataUrl) {
+    pendingPhoto = dataUrl || '';
+    const img = document.getElementById('photoPreview');
+    const rm = document.getElementById('photoRemove');
+    const btn = document.getElementById('photoBtn');
+    if (pendingPhoto) {
+      img.src = pendingPhoto; img.style.display = 'block';
+      rm.style.display = 'block'; btn.textContent = '换一张照片';
+    } else {
+      img.removeAttribute('src'); img.style.display = 'none';
+      rm.style.display = 'none'; btn.textContent = '加一张照片（可不加，零点一起打开）';
+    }
+  }
+  function compressPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let w = img.naturalWidth, h = img.naturalHeight;
+          const maxSide = 1280;
+          if (Math.max(w, h) > maxSide) {
+            const k = maxSide / Math.max(w, h);
+            w = Math.round(w * k); h = Math.round(h * k);
+          }
+          const c = document.createElement('canvas');
+          c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          let q = 0.82;
+          let out = c.toDataURL('image/jpeg', q);
+          while (out.length > 270000 && q > 0.35) {
+            q -= 0.12;
+            out = c.toDataURL('image/jpeg', q);
+          }
+          URL.revokeObjectURL(url);
+          if (out.length > 273000) reject(new Error('这张照片太大了，换一张小一点的'));
+          else resolve(out);
+        } catch (e) { URL.revokeObjectURL(url); reject(new Error('这张照片读不出来，换一张试试')); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('这张照片读不出来，换一张试试')); };
+      img.src = url;
+    });
+  }
+  document.getElementById('photoBtn').addEventListener('click', () => {
+    document.getElementById('photoInput').click();
+  });
+  document.getElementById('photoRemove').addEventListener('click', () => setPendingPhoto(''));
+  document.getElementById('photoInput').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    showToast('照片处理中…');
+    try {
+      const dataUrl = await compressPhoto(file);
+      setPendingPhoto(dataUrl);
+      showToast('照片选好了，零点一起打开');
+    } catch (err) { showToast(err.message); }
+  });
+
   document.getElementById('inspireBtn').addEventListener('click', () => {
     document.getElementById('msgInput').value = inspirations[Math.floor(Math.random() * inspirations.length)];
     updateMsgCount();
@@ -1604,15 +1772,19 @@ const HTML = `<!DOCTYPE html>
     const capsule = currentRoom ? true : document.getElementById('capsuleCheck').checked;
     if (!text) return;
     try {
+      const payload = { author, colorIdx, tag, text, capsule };
+      if (pendingPhoto) payload.photo = pendingPhoto;
       const d = await api('/api/rooms/' + encodeURIComponent(scopeId()) + '/messages', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ author, colorIdx, tag, text, capsule })
+        body: JSON.stringify(payload)
       });
       const wish = { id: d.message.id, author, colorIdx, tag, text,
         capsule: d.message.capsule, locked: d.message.locked, likes: 0, createdAt: d.message.createdAt };
       await fetchWishes();
       renderRoomBoard();
       launchWishWithIgnition(wish);
+      celebrateFireworks(colorIdx);
+      setPendingPhoto('');
       document.getElementById('msgInput').value = '';
       updateMsgCount();
       if (!currentRoom) document.getElementById('capsuleCheck').checked = false;
@@ -1631,7 +1803,7 @@ const HTML = `<!DOCTYPE html>
           catch (err) { showToast(err.message); }
         };
       } else if (currentRoom) showToast('挂好了，零点打开');
-    } catch (err) { showToast(err.message); }
+    } catch (err) { showToast(err.message + '，写好的还在，再点一次挂上去'); }
   });
 
   const modalBg = document.getElementById('modalBg');
@@ -1650,6 +1822,8 @@ const HTML = `<!DOCTYPE html>
     modalBox.innerHTML = \`
       <div style="font-size:12px; color:#fde68a;">#\${escapeHtml(wish.tag)} · \${escapeHtml(wish.author || '匿名旅人')}</div>
       <p>\${locked ? '🔒 这句话零点才能看到。' : escapeHtml(wish.text)}</p>
+      \${wish.photo ? '<img class="wish-photo" src="' + wish.photo + '" alt="留言照片" />'
+        : (wish.hasPhoto ? '<p>📷 还带了一张照片，零点一起打开。</p>' : '')}
       <div class="modal-actions">
         <button id="likeBtn">✦ 点赞 (\${wish.likes || 0})</button>
         <button id="replyFwBtn">放个烟花</button>
@@ -1870,7 +2044,8 @@ const HTML = `<!DOCTYPE html>
         const locked = isCapsuleLocked(w);
         return \`<div class="room-item" data-id="\${w.id}">
           <div style="color:#cbd5e1; margin-bottom:2px;">\${escapeHtml(w.author || '匿名')} · #\${escapeHtml(w.tag)} · ✦ \${w.likes || 0}</div>
-          <div>\${locked ? '🔒 零点打开' : escapeHtml(w.text)}</div>
+          <div>\${locked ? '🔒 零点打开' : escapeHtml(w.text)}\${w.hasPhoto && !w.photo ? ' 📷' : ''}</div>
+          \${w.photo ? '<img src="' + w.photo + '" alt="留言照片" />' : ''}
         </div>\`;
       }).join('');
     roomBoard.querySelectorAll('.room-item').forEach(item => {
@@ -1921,7 +2096,12 @@ const HTML = `<!DOCTYPE html>
   };
   document.getElementById('inviteBtn').onclick = async () => {
     if (viewMode === 'room' && isCurrentUserOwner()) {
-      await copyText(roomLink(), '链接复制好了，发给朋友吧');
+      const btn = document.getElementById('inviteBtn');
+      const ok = await copyText(inviteText(), '链接复制好了，发给朋友吧');
+      if (ok) {
+        btn.textContent = '复制好了，去发给朋友';
+        setTimeout(() => { btn.textContent = '邀请朋友'; }, 2600);
+      }
     } else if (viewMode === 'room') {
       const name = document.getElementById('authorInput').value.trim();
       try { await createMySky(name); } catch (err) { showToast(err.message); }
@@ -1938,6 +2118,12 @@ const HTML = `<!DOCTYPE html>
   };
   document.getElementById('posterSmall').onclick = openInvite;
   document.getElementById('moreBtn').onclick = () => document.body.classList.toggle('more-open');
+  document.getElementById('netRetryBtn').onclick = async () => {
+    hideNetError();
+    await fetchWishes();
+    renderRoomBoard();
+    renderProfile();
+  };
   document.getElementById('colorToggle').onclick = () => {
     document.getElementById('colorSelect').classList.toggle('show');
   };
@@ -1955,6 +2141,11 @@ const HTML = `<!DOCTYPE html>
     const m = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
     const s = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
     cdEl.textContent = d > 0 ? \`\${d}天 \${h}:\${m}:\${s}\` : \`\${h}:\${m}:\${s}\`;
+    const hero = document.getElementById('heroCountdown');
+    if (hero) {
+      hero.textContent = diff <= 0 ? '🎆 零点到了，话都打开了'
+        : '1月1日零点打开 · 还有 ' + d + ' 天 ' + h + ':' + m + ':' + s;
+    }
   }
   tickCountdown();
   setInterval(tickCountdown, 1000);
