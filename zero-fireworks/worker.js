@@ -1,23 +1,25 @@
-// 零点烟花 v3.4 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
-// v3.4：分享走 go 优选线路+OG 卡片、点夜空放烟花、秒级倒计时、留言可附照片（封存到零点）、骨架屏与接口重试。
-// 界面来自 Gemini 版（广场/私密房间双模式、canvas 烟花、能量条、贺卡导出），
-// 数据全部走服务器 KV：留言跨手机同步，时间胶囊与私密房间留言零点前服务端不下发内容。
+// 零点烟花 v3.5 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
+// 「我的天空」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
+// 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
 // 部署：粘贴本文件全部代码到 Cloudflare Worker，并绑定 KV，变量名必须是 MESSAGES。
 // 可选环境变量 UNLOCK_AT（ISO 时间）仅供测试提前解锁，正式上线不要设置。
 
 const DEFAULT_UNLOCK = '2026-12-31T16:00:00.000Z'; // 北京时间 2027-01-01 00:00
 const SQUARE_ID = 'square';
-const MAX_MESSAGES = 200;      // 私密房间上限
-const MAX_SQUARE = 500;        // 广场上限
+const MAX_MESSAGES = 200;      // 我的天空留言上限
+const MAX_SQUARE = 500;        // 广场存储上限（防 KV 被撑爆）；接口只返回最新 10 条
+const SQUARE_SHOW = 10;        // 广场只展示最新 10 条，新留言挤掉最旧展示
+const NEST_STYLES = ['warm', 'pink', 'blue', 'green']; // 小窝灯光风格
 const MAX_PHOTO_BYTES = 200 * 1024; // 单张照片上限 200KB（前端先压缩）
-const MAX_PHOTOS_PER_ROOM = 50;     // 每片夜空照片数上限，防 KV 被撑爆
+const MAX_PHOTOS_PER_ROOM = 50;     // 每片天空照片数上限，防 KV 被撑爆
 const TAGS = ['暴富金星', '浪漫粉樱', '晴空蔚蓝', '平安翡翠'];
 const BLOCKED = ['刷单', '赌博', '博彩', '色情', '裸聊', '代开发票', '办证', '网贷', '兼职日结', '加我微信', '加微信赚钱', 'http://', 'https://', 'www.'];
 const SQUARE_SEED = [
-  { author: '星河', colorIdx: 0, tag: '暴富金星', text: '祝大家新的一年所求皆如愿，财源滚滚！', likes: 9, capsule: false },
-  { author: '晚风', colorIdx: 3, tag: '平安翡翠', text: '愿身边每一个在意的人都健康平安、岁岁欢愉。', likes: 14, capsule: false },
+  { author: '星河', colorIdx: 0, tag: '暴富金星', text: '祝大家新的一年所求皆如愿，财源滚滚！', likes: 9, capsule: true },
+  { author: '晚风', colorIdx: 3, tag: '平安翡翠', text: '愿身边每一个在意的人都健康平安、岁岁欢愉。', likes: 14, capsule: true },
   { author: '匿名好友', colorIdx: 1, tag: '浪漫粉樱', text: '零点见，准备好一起拆愿望了吗？', likes: 5, capsule: true },
-  { author: '远行客', colorIdx: 2, tag: '晴空蔚蓝', text: '把遗憾留在昨天，去追下一场海边的日出。', likes: 7, capsule: false }
+  { author: '远行客', colorIdx: 2, tag: '晴空蔚蓝', text: '把遗憾留在昨天，去追下一场海边的日出。', likes: 7, capsule: true }
 ];
 
 function unlockAt(env) {
@@ -49,6 +51,30 @@ function randOwnerCode() {
 async function sha256(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function randDoorCode() {
+  // 6 位房门号：数字+字母混排、避开易混字符，好记好输
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const buf = new Uint8Array(6);
+  crypto.getRandomValues(buf);
+  let out = '';
+  for (const b of buf) out += chars[b % chars.length];
+  return out;
+}
+function normalizeDoorCode(code) {
+  return String(code == null ? '' : code).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+}
+// 给房间分配唯一房门号并写索引 door:<code> -> roomId（KV 无事务，靠生成后查索引重试）
+async function assignDoorCode(env, room) {
+  for (let i = 0; i < 20; i++) {
+    const code = randDoorCode();
+    const taken = await env.MESSAGES.get('door:' + code);
+    if (taken && taken !== room.id) continue;
+    room.doorCode = code;
+    await env.MESSAGES.put('door:' + code, room.id);
+    return code;
+  }
+  return null;
 }
 async function ownerCodeOk(room, code) {
   if (!room.ownerCodeHash || !code) return false;
@@ -102,7 +128,20 @@ async function rateLimit(env, request, action, limit) {
 // 取房间；广场是固定公共房间，首次访问自动建并写入种子留言
 async function getRoom(env, id, now) {
   const raw = await env.MESSAGES.get('room:' + id);
-  if (raw) return JSON.parse(raw);
+  if (raw) {
+    const room = JSON.parse(raw);
+    if (!room.square) {
+      // 老房间自动补房门号与小窝风格，补完写回
+      let dirty = false;
+      if (!room.doorCode) { await assignDoorCode(env, room); dirty = true; }
+      else if (!(await env.MESSAGES.get('door:' + room.doorCode))) {
+        await env.MESSAGES.put('door:' + room.doorCode, room.id);
+      }
+      if (!NEST_STYLES.includes(room.nestStyle)) { room.nestStyle = 'warm'; dirty = true; }
+      if (dirty) await env.MESSAGES.put('room:' + id, JSON.stringify(room));
+    }
+    return room;
+  }
   if (id !== SQUARE_ID) return null;
   const room = { id: SQUARE_ID, owner: '广场', created: now, square: true };
   await env.MESSAGES.put('room:' + SQUARE_ID, JSON.stringify(room));
@@ -117,8 +156,9 @@ async function getRoom(env, id, now) {
   return room;
 }
 // 对外留言形状：胶囊留言零点前不带 text（服务端保密，改手机时间也看不到）
-function pubMessage(m, unlocked) {
-  const capsule = m.capsule !== false; // v1 老留言没有 capsule 字段，按封存处理
+function pubMessage(m, unlocked, forceCapsule) {
+  // 广场留言一律封存到零点（forceCapsule）；老留言没有 capsule 字段也按封存处理
+  const capsule = forceCapsule ? true : m.capsule !== false;
   const locked = capsule && !unlocked;
   const pub = {
     id: m.id,
@@ -147,7 +187,7 @@ async function handleApi(request, env, url) {
 
   if (url.pathname === '/api/health') return json({ ok: true, now, unlockAt: unlock, unlocked });
 
-  // POST /api/rooms  建私密房间（主人码服务端生成，只存哈希）
+  // POST /api/rooms  建我的天空（主人码服务端生成只存哈希；同时生成房门号与小窝）
   if (request.method === 'POST' && url.pathname === '/api/rooms') {
     if (!(await rateLimit(env, request, 'room', 20))) return json({ error: '建得太频繁了，稍后再试' }, 429);
     const body = await readJson(request);
@@ -155,25 +195,54 @@ async function handleApi(request, env, url) {
     if (hasBlocked(owner)) return json({ error: '昵称里有不能用的词，换一个' }, 400);
     const id = randId(8);
     const ownerCode = randOwnerCode();
-    const room = { id, owner, ownerCodeHash: await sha256(ownerCode), created: now };
+    const room = { id, owner, ownerCodeHash: await sha256(ownerCode), created: now, nestStyle: 'warm' };
+    await assignDoorCode(env, room);
     await env.MESSAGES.put('room:' + id, JSON.stringify(room));
-    return json({ id, owner, ownerCode, unlockAt: unlock });
+    return json({ id, owner, ownerCode, doorCode: room.doorCode, nestStyle: room.nestStyle, unlockAt: unlock });
   }
 
-  // GET /api/rooms/:id  读房间/广场（胶囊与私密留言零点前不返回内容）
+  // GET /api/door/:code  按房门号串门（限频防枚举）
+  if (request.method === 'GET' && parts.length === 3 && parts[1] === 'door') {
+    if (!(await rateLimit(env, request, 'door', 20))) return json({ error: '输太多次了，歇一会儿再串门' }, 429);
+    const code = normalizeDoorCode(parts[2]);
+    if (code.length !== 6) return json({ error: '房门号是 6 位，再核对一下' }, 400);
+    const roomId = await env.MESSAGES.get('door:' + code);
+    if (!roomId) return json({ error: '没找到这个房门号，再核对一下' }, 404);
+    const room = await getRoom(env, roomId, now);
+    if (!room || room.square) return json({ error: '没找到这个房门号，再核对一下' }, 404);
+    return json({ id: room.id, owner: room.owner, doorCode: room.doorCode, nestStyle: room.nestStyle || 'warm' });
+  }
+
+  // POST /api/rooms/:id/nest  改小窝风格（主人码校验）
+  if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'nest') {
+    const room = await getRoom(env, parts[2], now);
+    if (!room || room.square) return json({ error: '这片天空不存在' }, 404);
+    const body = await readJson(request);
+    const code = request.headers.get('x-owner-code') || body.code || '';
+    if (!(await ownerCodeOk(room, code))) return json({ error: '只有天空主人能布置小窝' }, 403);
+    if (!NEST_STYLES.includes(body.style)) return json({ error: '没有这种小窝风格' }, 400);
+    room.nestStyle = body.style;
+    await env.MESSAGES.put('room:' + room.id, JSON.stringify(room));
+    return json({ ok: true, nestStyle: room.nestStyle, doorCode: room.doorCode });
+  }
+
+  // GET /api/rooms/:id  读天空/广场（所有留言零点前不返回内容；广场只给最新 10 条）
   if (request.method === 'GET' && parts.length === 3 && parts[1] === 'rooms') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片夜空不存在，链接可能抄错了' }, 404);
-    const messages = (await listMessages(env, room.id)).map(m => pubMessage(m, unlocked));
+    if (!room) return json({ error: '这片天空不存在，链接可能抄错了' }, 404);
+    const all = await listMessages(env, room.id); // 新的在前
+    // 广场只保留展示最新 10 条：数据可保留在 KV，接口只给 10 条，新留言挤掉最旧展示
+    const shown = room.square ? all.slice(0, SQUARE_SHOW) : all;
+    const messages = shown.map(m => pubMessage(m, unlocked, !!room.square));
     const count = messages.length;
     const nextMilestone = [3, 7, 12].find(t => count < t) || null;
-    return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
+    return json({ id: room.id, owner: room.owner, square: !!room.square, created: room.created, unlocked, unlockAt: unlock, now, count, totalCount: all.length, doorCode: room.square ? null : (room.doorCode || null), nestStyle: room.square ? null : (room.nestStyle || 'warm'), nextMilestone, remainingToMilestone: nextMilestone ? nextMilestone - count : 0, messages });
   }
 
-  // POST /api/rooms/:id/messages  留言（私密房间一律封存到零点；广场尊重胶囊勾选）
+  // POST /api/rooms/:id/messages  留言（我的天空与广场一律封存到零点，不公开）
   if (request.method === 'POST' && parts.length === 4 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片夜空不存在，链接可能抄错了' }, 404);
+    if (!room) return json({ error: '这片天空不存在，链接可能抄错了' }, 404);
     if (!(await rateLimit(env, request, 'msg', 30))) return json({ error: '留言太频繁了，歇一会儿再来' }, 429);
     const body = await readJson(request);
     const author = clean(body.author != null ? body.author : body.from, 12) || '匿名好友';
@@ -181,21 +250,21 @@ async function handleApi(request, env, url) {
     const rawColor = body.colorIdx != null ? body.colorIdx : body.color;
     const colorIdx = Number.isInteger(rawColor) && rawColor >= 0 && rawColor <= 3 ? rawColor : 0;
     const tag = TAGS.includes(body.tag) ? body.tag : TAGS[colorIdx];
-    const capsule = room.square ? body.capsule === true : true;
+    const capsule = true; // 广场也全部锁住不公开，取消即时公开与胶囊勾选
     if (!text) return json({ error: '先写一句话再封存' }, 400);
     const photo = validPhoto(body.photo);
     if (photo === false) return json({ error: '照片太大了或格式不对，换一张小一点的' }, 400);
     if (hasBlocked(author) || hasBlocked(text)) return json({ error: '内容里有不能用的词，改一下再发' }, 400);
     const existing = await listMessages(env, parts[2]);
-    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这片夜空已经挂满了' }, 400);
-    if (photo && existing.filter(m => m.photo).length >= MAX_PHOTOS_PER_ROOM) return json({ error: '这片夜空的照片已经挂满了，不带照片也能留言' }, 400);
+    if (existing.length >= (room.square ? MAX_SQUARE : MAX_MESSAGES)) return json({ error: '这片天空已经挂满了' }, 400);
+    if (photo && existing.filter(m => m.photo).length >= MAX_PHOTOS_PER_ROOM) return json({ error: '这片天空的照片已经挂满了，不带照片也能留言' }, 400);
     const msg = {
       id: randId(10), from: author, author, color: colorIdx, colorIdx, tag, text,
       capsule, likes: 0, created: now
     };
     if (photo) msg.photo = photo;
     await env.MESSAGES.put('msg:' + parts[2] + ':' + msg.id, JSON.stringify(msg));
-    return json({ ok: true, message: pubMessage(msg, unlocked), count: existing.length + 1 });
+    return json({ ok: true, message: pubMessage(msg, unlocked, !!room.square), count: room.square ? Math.min(SQUARE_SHOW, existing.length + 1) : existing.length + 1 });
   }
 
   // POST /api/rooms/:id/messages/:mid/like  点赞（存服务器）
@@ -214,7 +283,7 @@ async function handleApi(request, env, url) {
   if (request.method === 'POST' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'owner' && parts[4] === 'verify') {
     if (!(await rateLimit(env, request, 'verify', 30))) return json({ error: '试太多次了，稍后再试' }, 429);
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片夜空不存在' }, 404);
+    if (!room) return json({ error: '这片天空不存在' }, 404);
     const body = await readJson(request);
     if (!(await ownerCodeOk(room, body.code))) return json({ ok: false, error: '主人码不对' }, 403);
     return json({ ok: true });
@@ -223,9 +292,9 @@ async function handleApi(request, env, url) {
   // DELETE /api/rooms/:id/messages/:mid  主人删留言（带主人码；广场无主人，不可删）
   if (request.method === 'DELETE' && parts.length === 5 && parts[1] === 'rooms' && parts[3] === 'messages') {
     const room = await getRoom(env, parts[2], now);
-    if (!room) return json({ error: '这片夜空不存在' }, 404);
+    if (!room) return json({ error: '这片天空不存在' }, 404);
     const code = request.headers.get('x-owner-code') || '';
-    if (!(await ownerCodeOk(room, code))) return json({ error: '只有夜空主人能删留言' }, 403);
+    if (!(await ownerCodeOk(room, code))) return json({ error: '只有天空主人能删留言' }, 403);
     await env.MESSAGES.delete('msg:' + parts[2] + ':' + parts[4]);
     return json({ ok: true });
   }
@@ -248,16 +317,16 @@ const HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>零点烟花 · 我的零点夜空</title>
-  <meta name="description" content="建一片夜空，让朋友把话留在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
+  <title>零点烟花 · 我的天空</title>
+  <meta name="description" content="建一片天空，让朋友把话留在这里。留言封存，零点前只能看到谁来过。1月1日零点，一起打开。" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="零点烟花" />
   <meta property="og:title" content="零点烟花 · 朋友的话，零点一起打开" />
-  <meta property="og:description" content="来我的夜空留一句话吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
+  <meta property="og:description" content="来我的天空留一句话吧。零点前我只能看到你来过，写了什么，零点才能看到。微信里点继续访问就能打开。" />
   <meta property="og:url" content="https://go.lingdian2027.top/" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="零点烟花 · 朋友的话，零点一起打开" />
-  <meta name="twitter:description" content="来我的夜空留一句话吧。零点前只能看到谁来过，零点一起打开。" />
+  <meta name="twitter:description" content="来我的天空留一句话吧。零点前只能看到谁来过，零点一起打开。" />
   <script>
   // 微信兼容兜底（ES5）：主脚本报错/旧内核不支持新语法时不白屏
   window.__bootOk=false;
@@ -714,7 +783,7 @@ const HTML = `<!DOCTYPE html>
     .modal-box p { font-size: 14px; line-height: 1.65; margin: 12px 0 16px; word-break: break-word; }
     .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
-    /* ===== v3 个人夜空主页 ===== */
+    /* ===== v3 个人天空主页 ===== */
     #snowLayer, #cityLights { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1s ease; }
     body.ms-snow #snowLayer { opacity: 1; }
     body.ms-lights #cityLights { opacity: 1; }
@@ -861,6 +930,41 @@ const HTML = `<!DOCTYPE html>
     #photoRemove { display: none; }
     .wish-photo { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 14px; margin: 10px 0; }
     .room-item img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 10px; margin-top: 6px; }
+
+    /* ===== v3.5：跨年小窝 / 房门号 / 声音开关 / 海报邀请 ===== */
+    #soundToggleBtn { position: fixed; top: 12px; right: 76px; z-index: 13; padding: 6px 12px;
+      border-radius: 999px; background: rgba(13,20,44,0.55); border: 1px solid var(--border);
+      color: var(--muted); font-size: 12px; }
+    body.view-square #bottomPanel { display: flex; }
+    body.view-square #nest { display: none; }
+    #nest { --nest-light: #fbbf24; --nest-wall: #3b2f4a; --nest-roof: #7c2d3e;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      padding: 6px 10px 8px; border-radius: 16px;
+      background: rgba(10,16,36,0.55); border: 1px solid var(--border); backdrop-filter: blur(10px); }
+    #nest[data-style="pink"] { --nest-light: #f472b6; --nest-wall: #4a2f42; --nest-roof: #8a2d5e; }
+    #nest[data-style="blue"] { --nest-light: #38bdf8; --nest-wall: #24344f; --nest-roof: #1e3a5f; }
+    #nest[data-style="green"] { --nest-light: #34d399; --nest-wall: #234038; --nest-roof: #14532d; }
+    #nestSvg { width: min(210px, 56vw); height: auto; display: block; }
+    #nestSvg .nest-wall { fill: var(--nest-wall); }
+    #nestSvg .nest-roof { fill: var(--nest-roof); }
+    #nestSvg .nest-light { fill: var(--nest-light); filter: drop-shadow(0 0 6px var(--nest-light)); }
+    #nestSvg .nest-door { fill: #1f2937; stroke: var(--nest-light); stroke-width: 1.5; }
+    #nestSvg .nest-smoke { fill: rgba(226,232,240,0.55); animation: nestSmoke 3s ease-in-out infinite alternate; }
+    @keyframes nestSmoke { from { transform: translateY(0); opacity: 0.5; } to { transform: translateY(-5px); opacity: 0.9; } }
+    #nestInfo { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+    #doorPlate { font-size: 19px; font-weight: 800; letter-spacing: 3px; color: #fde68a;
+      padding: 3px 12px; border-radius: 10px; border: 1px solid rgba(251,191,36,0.55);
+      background: rgba(69,26,3,0.55); font-variant-numeric: tabular-nums; }
+    #nestStyles { display: none; gap: 6px; }
+    body.is-owner #nestStyles { display: flex; }
+    #nestStyles button { padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+    #nestStyles button.active { border-color: var(--gold); color: #fde68a; }
+    #visitRow { display: flex; gap: 6px; width: 100%; }
+    #doorInput { flex: 1; text-align: center; font-size: 16px; letter-spacing: 3px;
+      text-transform: uppercase; padding: 10px; border-radius: 12px; min-width: 0; }
+    #visitBtn { padding: 10px 18px; font-size: 15px; font-weight: 700; border-radius: 12px; }
+    #savePosterBtn { width: 100%; padding: 18px; font-size: 20px; font-weight: 800; border-radius: 16px; }
+    .poster-hint { text-align: center; font-size: 14px; color: #fde68a; margin: 4px 0 10px; }
   </style>
 </head>
 <body class="view-home" style="background:#040714;color:#f8fafc">
@@ -880,13 +984,13 @@ const HTML = `<!DOCTYPE html>
   </script>
 
   <canvas id="sky"></canvas>
-  <div id="skeleton"><div>正在打开夜空…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
+  <div id="skeleton"><div>正在打开天空…</div><div class="sk-bar"></div><div class="sk-bar short"></div></div>
   <div id="netError"><div id="netErrorMsg">网络不太好，没打开。</div><button id="netRetryBtn">再试一次</button></div>
   <div id="snowLayer"></div>
   <div id="cityLights"></div>
   <div id="bigFwBadge">🎆 12 个朋友集齐了，零点有大烟花</div>
   <div id="ornamentLayer"></div>
-  <div id="emptySky">还没有人来<br/>把链接发给朋友，让他们留一句话</div>
+  <div id="emptySky">还没有人来<br/>发海报邀请朋友，或告诉他们你的房门号</div>
   <header id="profileHero">
     <h1 id="heroTitle">零点烟花</h1>
     <div id="heroCountdown">1月1日 00:00 一起绽放</div>
@@ -895,30 +999,58 @@ const HTML = `<!DOCTYPE html>
     <div id="homeCreate">
       <div id="homeHint">朋友给你留的话，零点一起打开</div>
       <input id="homeNameInput" type="text" maxlength="12" placeholder="你的名字" />
-      <button id="homeCreateBtn" class="primary">建我的夜空</button>
+      <button id="homeCreateBtn" class="primary">建我的天空</button>
       <button id="squareEntry">去广场看看</button>
     </div>
   </header>
   <div id="bottomPanel">
+    <div id="nest" data-style="warm">
+      <svg id="nestSvg" viewBox="0 0 220 118" aria-label="跨年小窝">
+        <circle class="nest-smoke" cx="168" cy="14" r="6"></circle>
+        <circle class="nest-smoke" cx="176" cy="6" r="4"></circle>
+        <rect x="158" y="22" width="14" height="26" fill="#475569"></rect>
+        <polygon class="nest-roof" points="28,58 110,14 192,58"></polygon>
+        <rect class="nest-wall" x="46" y="56" width="128" height="52" rx="4"></rect>
+        <rect class="nest-light" x="60" y="68" width="24" height="22" rx="3"></rect>
+        <rect class="nest-light" x="136" y="68" width="24" height="22" rx="3"></rect>
+        <rect class="nest-door" x="99" y="72" width="24" height="36" rx="3"></rect>
+        <circle class="nest-light" cx="118" cy="91" r="2.4"></circle>
+        <rect x="64" y="96" width="18" height="6" rx="3" fill="#94a3b8"></rect>
+        <rect x="140" y="96" width="18" height="6" rx="3" fill="#94a3b8"></rect>
+        <ellipse cx="110" cy="112" rx="96" ry="7" fill="rgba(226,232,240,0.85)"></ellipse>
+      </svg>
+      <div id="nestInfo"><span id="nestTitle">跨年小窝</span><span id="doorPlate">房门号 ------</span></div>
+      <div id="nestStyles">
+        <button type="button" data-style="warm">暖黄灯</button>
+        <button type="button" data-style="pink">粉色灯</button>
+        <button type="button" data-style="blue">蓝色灯</button>
+        <button type="button" data-style="green">绿色灯</button>
+      </div>
+      <div id="visitRow">
+        <input id="doorInput" type="text" maxlength="6" placeholder="输入朋友房门号" autocomplete="off" />
+        <button id="visitBtn" class="primary">串门</button>
+      </div>
+    </div>
     <div class="dual-btns" id="dualBtns">
       <button id="giveBtn" class="primary main-action">给 TA 留一句话</button>
       <button id="inviteBtn" class="sub-action">邀请朋友</button>
       <button id="whoBtn" class="sub-action" style="display:none;">看谁来过</button>
-      <button id="posterSmall">发海报邀请</button>
+      <button id="posterSmall">复制邀请链接</button>
     </div>
   </div>
 
   <div id="stage-layer"></div>
 
+  <button id="soundToggleBtn">🔊 声音</button>
   <button id="moreBtn">更多</button>
   <div class="topbar">
     <div class="group-pill">
       <div class="mode-switch">
         <button class="mode-btn active" id="tabSquare">广场</button>
-        <button class="mode-btn" id="tabRoom">我的夜空</button>
+        <button class="mode-btn" id="tabRoom">我的天空</button>
       </div>
       <span id="roomBadge" style="color:#fde68a; display:none;"></span>
-      <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的夜空</button>
+      <button id="createRoomBtn" style="padding:4px 9px; font-size:11px;">建我的天空</button>
     </div>
 
     <div class="group-pill">
@@ -958,7 +1090,7 @@ const HTML = `<!DOCTYPE html>
     <div class="subrow">
       <label class="check-inline" id="capsuleLabel">
         <input type="checkbox" id="capsuleCheck" />
-        <span>零点再打开（不勾马上能看）</span>
+        <span>零点再打开</span>
       </label>
       <span class="composer-tools">
         <button type="button" class="small-link" id="inspireBtn">没想好？帮我想一句</button>
@@ -1036,13 +1168,16 @@ const HTML = `<!DOCTYPE html>
       return m?decodeURIComponent(m[1]):null;
     }
   }
-  let currentRoom = queryParam('room') ? queryParam('room').trim() : null;
+  // 默认进「我的天空」：链接带 room 进对方天空；没带就进自己上次建的天空；没建过先建
+  let currentRoom = queryParam('room') ? queryParam('room').trim() : lsGet('ny_last_room');
 
   // ===== 数据层（v2）：留言/点赞/主人码全部走服务器 KV，跨手机同步 =====
   let wishesCache = [];
   let roomOwnerName = '';
   let roomCount = 0;
-  let viewMode = currentRoom ? 'room' : 'home'; // home=建夜空首页 room=个人主页 square=广场
+  let roomDoorCode = '';
+  let roomNestStyle = 'warm';
+  let viewMode = currentRoom ? 'room' : 'home'; // home=建我的天空 room=天空主页 square=广场（次要入口）
   let serverUnlocked = false;
   function scopeId() { return currentRoom || 'square'; }
   function getCurrentScopeKey() { return scopeId(); }
@@ -1093,6 +1228,8 @@ const HTML = `<!DOCTYPE html>
     try {
       const d = await api('/api/rooms/' + encodeURIComponent(scopeId()));
       roomOwnerName = d.owner || '';
+      roomDoorCode = d.doorCode || '';
+      roomNestStyle = d.nestStyle || 'warm';
       roomCount = (d.count != null ? d.count : (d.messages || []).length);
       serverUnlocked = !!d.unlocked;
       wishesCache = (d.messages || []).map(m => ({
@@ -1103,15 +1240,15 @@ const HTML = `<!DOCTYPE html>
         hasPhoto: !!m.hasPhoto, photo: m.photo || ''
       }));
       hideNetError();
-    } catch (e) { showNetError('网络不太好，夜空没打开。点下面再试一次。'); }
+    } catch (e) { showNetError('网络不太好，天空没打开。点下面再试一次。'); }
     hideSkeleton();
     return wishesCache;
   }
   function syncCapsuleUI() {
     const cap = document.getElementById('capsuleCheck');
     const label = document.getElementById('capsuleLabel');
-    if (currentRoom) { cap.checked = true; cap.disabled = true; label.style.display = 'none'; }
-    else { cap.disabled = false; cap.checked = false; label.style.display = ''; }
+    // 广场也全部锁住不公开：不出现胶囊勾选，一律零点打开
+    cap.checked = true; cap.disabled = true; label.style.display = 'none';
     // 颜色默认随机选好，不用用户选
     const sel = document.getElementById('colorSelect');
     sel.value = String(Math.floor(Math.random() * 4));
@@ -1133,7 +1270,7 @@ const HTML = `<!DOCTYPE html>
   }
 
 
-  // ===== v3 个人夜空主页 =====
+  // ===== v3 个人天空主页 =====
   function daysLeft() { return Math.max(0, Math.ceil((APP_CONFIG.unlockTimestamp - Date.now()) / 86400000)); }
   function milestoneText(count) {
     if (count >= 12) return '🎆 12 个朋友集齐了，零点有大烟花';
@@ -1152,7 +1289,7 @@ const HTML = `<!DOCTYPE html>
   function renderOrnaments() {
     const layer = document.getElementById('ornamentLayer');
     layer.innerHTML = '';
-    if (viewMode !== 'room') { document.getElementById('emptySky').style.display = 'none'; return; }
+    if (viewMode === 'home') { document.getElementById('emptySky').style.display = 'none'; return; }
     document.getElementById('emptySky').style.display = wishesCache.length ? 'none' : 'block';
     wishesCache.slice(0, 40).forEach((w, idx) => {
       const pos = hashPos(w.id, idx);
@@ -1185,12 +1322,12 @@ const HTML = `<!DOCTYPE html>
     const owner = viewMode === 'room' && isCurrentUserOwner();
     document.body.classList.toggle('is-owner', owner);
     if (viewMode === 'home') {
-      title.textContent = '你的夜空';
+      title.textContent = '我的天空';
       cnt.textContent = '朋友给你留的话，零点一起打开';
       ms.textContent = '';
       document.getElementById('dualBtns').style.display = 'none';
     } else if (viewMode === 'room') {
-      title.textContent = (roomOwnerName || 'TA') + ' 的夜空';
+      title.textContent = (roomOwnerName || 'TA') + ' 的天空';
       cnt.textContent = roomCount ? '已经有 ' + roomCount + ' 个朋友来过' : '还没有人来过';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
@@ -1207,25 +1344,39 @@ const HTML = `<!DOCTYPE html>
         giveBtn.textContent = '给 ' + (roomOwnerName || 'TA') + ' 留一句话';
         giveBtn.className = 'primary main-action';
         giveBtn.style.order = '1';
-        inviteBtn.textContent = '我也要一片夜空';
+        inviteBtn.textContent = '我也要一片天空';
         inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
         whoBtn.style.display = 'none';
       }
     } else {
       title.textContent = '广场';
-      cnt.textContent = '这里已经有 ' + roomCount + ' 句话';
+      cnt.textContent = '广场只留最新 10 句，全部锁住，零点一起打开';
       ms.textContent = milestoneText(roomCount);
       document.getElementById('dualBtns').style.display = 'flex';
       giveBtn.textContent = '留一句话';
       giveBtn.className = 'primary main-action'; giveBtn.style.order = '1';
-      inviteBtn.textContent = '建我的夜空';
+      inviteBtn.textContent = '建我的天空';
       inviteBtn.className = 'sub-action'; inviteBtn.style.order = '2';
       whoBtn.style.display = 'none';
     }
+    renderNest(owner);
     document.body.classList.toggle('ms-lights', viewMode === 'room' && roomCount >= 3);
     document.body.classList.toggle('ms-snow', viewMode === 'room' && roomCount >= 7);
     document.body.classList.toggle('ms-bigfw', viewMode === 'room' && roomCount >= 12);
     renderOrnaments();
+  }
+  function renderNest(owner) {
+    const nest = document.getElementById('nest');
+    if (!nest) return;
+    nest.dataset.style = roomNestStyle || 'warm';
+    document.getElementById('nestTitle').textContent =
+      viewMode === 'home' ? '你的跨年小窝'
+      : owner ? '我的跨年小窝' : (roomOwnerName || 'TA') + ' 的跨年小窝';
+    document.getElementById('doorPlate').textContent =
+      roomDoorCode ? '房门号 ' + roomDoorCode : '建好天空就有房门号';
+    nest.querySelectorAll('#nestStyles button').forEach(b => {
+      b.classList.toggle('active', b.dataset.style === (roomNestStyle || 'warm'));
+    });
   }
   (function makeSnow() {
     const layer = document.getElementById('snowLayer');
@@ -1244,7 +1395,8 @@ const HTML = `<!DOCTYPE html>
   const SHARE_ORIGIN = 'https://go.lingdian2027.top';
   function roomLink() { return SHARE_ORIGIN + '/?room=' + encodeURIComponent(currentRoom); }
   function inviteText() {
-    return '来我的夜空留一句话吧，零点前我只能看到你来过，写了什么零点才能看到。' +
+    return '来我的天空留一句话吧，零点前我只能看到你来过，写了什么零点才能看到。' +
+      (roomDoorCode ? '我的房门号是 ' + roomDoorCode + '，也可以输房门号来串门。' : '') +
       '微信里点继续访问就能打开：' + roomLink();
   }
   async function copyText(t, okMsg) {
@@ -1279,28 +1431,35 @@ const HTML = `<!DOCTYPE html>
       });
       g.textAlign = 'center';
       g.fillStyle = '#f8fafc'; g.font = 'bold 76px "PingFang SC", sans-serif';
-      g.fillText((roomOwnerName || '我') + ' 的夜空', w / 2, 640);
+      g.fillText((roomOwnerName || '我') + ' 的天空', w / 2, 640);
       g.fillStyle = '#fde68a'; g.font = '40px "PingFang SC", sans-serif';
       g.fillText('来给我留一句话', w / 2, 716);
       g.fillStyle = '#cbd5e1'; g.font = '34px "PingFang SC", sans-serif';
       g.fillText('零点打开 · 还有 ' + daysLeft() + ' 天', w / 2, 782);
       g.fillText('已经有 ' + roomCount + ' 个朋友来过', w / 2, 836);
+      if (roomDoorCode) {
+        g.fillStyle = '#fde68a'; g.font = 'bold 54px "PingFang SC", sans-serif';
+        g.fillText('房门号 ' + roomDoorCode, w / 2, 902);
+        g.fillStyle = '#cbd5e1'; g.font = '30px "PingFang SC", sans-serif';
+        g.fillText('扫码，或输房门号来串门', w / 2, 948);
+      }
       const link = roomLink();
       const finish = (qrOk) => {
         if (!qrOk) {
           g.fillStyle = '#f8fafc'; g.font = '32px "PingFang SC", sans-serif';
-          g.fillText('打开链接留一句话：', w / 2, 1010);
-          g.font = '30px monospace'; g.fillText(link, w / 2, 1070);
+          g.fillText('打开链接留一句话：', w / 2, 1080);
+          g.font = '30px monospace'; g.fillText(link, w / 2, 1140);
         }
         g.fillStyle = '#94a3b8'; g.font = '28px "PingFang SC", sans-serif';
-        g.fillText('零点烟花 · 1月1日零点打开', w / 2, 1330);
+        g.fillText(link, w / 2, 1310);
+        g.fillText('零点烟花 · 1月1日零点打开', w / 2, 1358);
         resolve(c.toDataURL('image/png'));
       };
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        g.fillStyle = '#fff'; roundRectPath(g, w / 2 - 175, 900, 350, 350, 24); g.fill();
-        g.drawImage(img, w / 2 - 155, 920, 310, 310);
+        g.fillStyle = '#fff'; roundRectPath(g, w / 2 - 150, 972, 300, 300, 24); g.fill();
+        g.drawImage(img, w / 2 - 135, 987, 270, 270);
         finish(true);
       };
       img.onerror = () => finish(false);
@@ -1308,25 +1467,26 @@ const HTML = `<!DOCTYPE html>
     });
   }
   async function openInvite() {
-    if (!currentRoom) { showToast('先建一片自己的夜空再邀请朋友'); return; }
-    const link = roomLink();
-    modalBox.innerHTML = '<h3>邀请朋友</h3><p>把邀请发给朋友。他们留的话你零点才能看到。微信里点继续访问就能打开。</p>' +
-      '<div class="row" style="margin-bottom:12px;"><input id="inviteLinkInput" readonly value="' + escapeHtml(link) + '" style="flex:1;" /></div>' +
+    if (!currentRoom) { showToast('先建一片自己的天空再邀请朋友'); return; }
+    // 默认海报邀请：先出海报图，大按钮保存到相册，复制链接降为次要小字
+    modalBox.innerHTML = '<h3>邀请朋友</h3>' +
       '<div id="posterSlot"><p style="color:#94a3b8;">海报生成中…</p></div>' +
-      '<div class="modal-actions"><button class="primary" id="copyInviteBtn">复制链接</button>' +
-      '<button id="dlPosterBtn">保存海报</button><button class="plain" id="inviteCloseBtn">关闭</button></div>';
+      '<div class="poster-hint">微信里长按图片，就能保存到相册</div>' +
+      '<div class="modal-actions"><button class="primary" id="savePosterBtn">保存到相册</button>' +
+      '<button class="plain" id="copyInviteBtn">复制邀请链接</button>' +
+      '<button class="plain" id="inviteCloseBtn">关闭</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#inviteCloseBtn').onclick = closeModal;
     modalBox.querySelector('#copyInviteBtn').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
     const dataUrl = await drawPoster();
     const slot = modalBox.querySelector('#posterSlot');
-    if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="分享海报" /><p style="font-size:12px;color:#94a3b8;">长按图片保存，发朋友圈</p>';
-    const dl = modalBox.querySelector('#dlPosterBtn');
+    if (slot) slot.innerHTML = '<img class="poster-img" src="' + dataUrl + '" alt="邀请海报" />';
+    const dl = modalBox.querySelector('#savePosterBtn');
     if (dl) dl.onclick = () => {
       const a = document.createElement('a');
-      a.download = '零点夜空-' + (roomOwnerName || '邀请') + '.png';
+      a.download = '零点天空-' + (roomOwnerName || '邀请') + '.png';
       a.href = dataUrl; a.click();
-      showToast('海报已生成，手机端可长按保存');
+      showToast('图片已保存；微信里没反应就长按图片保存到相册');
     };
   }
   async function createMySky(ownerName) {
@@ -1336,17 +1496,21 @@ const HTML = `<!DOCTYPE html>
       body: JSON.stringify({ owner })
     });
     currentRoom = d.id; viewMode = 'room';
+    roomDoorCode = d.doorCode || '';
+    roomNestStyle = d.nestStyle || 'warm';
     lsSet('ny_owner_code_' + d.id, d.ownerCode);
     lsSet('ny_last_room', d.id);
     safeReplaceState('?room=' + encodeURIComponent(d.id));
     document.body.classList.remove('composer-open');
     await enterScope(false);
     modalBox.innerHTML = '<h3>建好了</h3>' +
-      '<p>把链接发给朋友。他们留的话，你零点才能看到。<br/><br/>' +
+      '<p>你的房门号：<strong style="font-size:26px;letter-spacing:3px;">' + escapeHtml(d.doorCode || '') + '</strong><br/>' +
+      '朋友输这个号就能来串门。<br/><br/>' +
       '主人码：<strong>' + escapeHtml(d.ownerCode) + '</strong><br/>截图存好。换手机要用它，丢了找不回。</p>' +
-      '<div class="modal-actions"><button class="primary" id="copyLinkBtn">复制链接，发给朋友</button>' +
-      '<button id="posterBtn2">发海报邀请</button><button id="copyOwnerBtn">复制主人码</button>' +
-      '<button class="plain" id="createCloseBtn">先看看我的夜空</button></div>';
+      '<div class="modal-actions"><button class="primary" id="posterBtn2">发海报邀请朋友</button>' +
+      '<button id="copyOwnerBtn">复制主人码</button>' +
+      '<button class="plain" id="copyLinkBtn">复制邀请链接</button>' +
+      '<button class="plain" id="createCloseBtn">先看看我的天空</button></div>';
     modalBg.classList.add('open');
     modalBox.querySelector('#createCloseBtn').onclick = closeModal;
     modalBox.querySelector('#copyLinkBtn').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
@@ -1355,14 +1519,72 @@ const HTML = `<!DOCTYPE html>
     return d;
   }
 
-  let soundOn = true;
+  // 声音+按键反馈：默认开，首次交互后才出声（浏览器策略）；右上角小字开关，记住选择
+  let soundOn = lsGet('ny_sound') !== 'off';
   let audioCtx = null;
-  function playFuse() {
-    if (!soundOn) return;
+  let audioUnlocked = false;
+  function ensureAudio() {
+    if (!soundOn) return null;
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    try { audioCtx = audioCtx || new AC(); } catch (e) { return; }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!AC) return null;
+    try { audioCtx = audioCtx || new AC(); } catch (e) { return null; }
+    if (audioCtx.state === 'suspended') { try { audioCtx.resume(); } catch (e) {} }
+    return audioCtx;
+  }
+  function buzz(pattern) {
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+  }
+  function playTone(freq, dur, delay, vol) {
+    const ac = ensureAudio();
+    if (!ac || !audioUnlocked) return;
+    try {
+      const t = ac.currentTime + (delay || 0);
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(vol || 0.05, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain); gain.connect(ac.destination);
+      osc.start(t); osc.stop(t + dur);
+    } catch (e) {}
+  }
+  function feedback(kind) {
+    if (kind === 'celebrate') {
+      buzz([30, 40, 60]);
+      playTone(660, 0.18, 0, 0.06); playTone(880, 0.22, 0.12, 0.06); playTone(1320, 0.3, 0.24, 0.05);
+    } else if (kind === 'firework') {
+      buzz(15);
+    } else {
+      buzz(10);
+      playTone(880, 0.07, 0, 0.035);
+    }
+  }
+  function syncSoundBtns() {
+    const t = document.getElementById('soundToggleBtn');
+    if (t) t.textContent = soundOn ? '🔊 声音' : '🔇 静音';
+    const b = document.getElementById('soundBtn');
+    if (b) b.textContent = soundOn ? '🔊' : '🔇';
+  }
+  function toggleSound() {
+    soundOn = !soundOn;
+    lsSet('ny_sound', soundOn ? 'on' : 'off');
+    syncSoundBtns();
+    if (soundOn) { audioUnlocked = true; feedback('tap'); }
+    showToast(soundOn ? '声音开了' : '静音了');
+  }
+  // 首次交互解锁音频；所有大按钮点击都有轻音效+短震动
+  document.addEventListener('pointerdown', () => {
+    if (!audioUnlocked) { audioUnlocked = true; ensureAudio(); }
+  }, true);
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('button') &&
+        !t.closest('#soundToggleBtn') && !t.closest('#soundBtn')) feedback('tap');
+  }, true);
+  function playFuse() {
+    if (!soundOn || !audioUnlocked) return;
+    if (!ensureAudio()) return;
     const now = audioCtx.currentTime;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -1376,11 +1598,8 @@ const HTML = `<!DOCTYPE html>
   }
 
   function playBoom(power = 1) {
-    if (!soundOn) return;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    try { audioCtx = audioCtx || new AC(); } catch (e) { return; }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!soundOn || !audioUnlocked) return;
+    if (!ensureAudio()) return;
     const now = audioCtx.currentTime;
     const len = Math.floor(audioCtx.sampleRate * 0.35);
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -1495,14 +1714,15 @@ const HTML = `<!DOCTYPE html>
     const sh = shape || SHAPES[Math.floor(Math.random() * SHAPES.length)];
     rockets.push(new Rocket(nx * W, ny * H, power, cIdx, sh, wish));
   }
-  // 点夜空任意处放一朵小烟花（按钮/输入框/弹窗上不放，免得误触）
+  // 点天空任意处放一朵小烟花（按钮/输入框/弹窗上不放，免得误触）
   let lastTapFw = 0;
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;
-    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError')) return;
+    if (t && t.closest && t.closest('button, input, textarea, select, a, .composer, .modal-bg, .topbar, #netError, #nest, #bottomPanel')) return;
     const nowMs = performance.now();
     if (nowMs - lastTapFw < 160 || particles.length > 420) return; // 轻量限流，不卡
     lastTapFw = nowMs;
+    feedback('firework');
     explode(e.clientX, e.clientY, Math.floor(Math.random() * PALETTES.length), 'peony', 0.55);
   });
   function celebrateFireworks(colorIdx) {
@@ -1769,7 +1989,7 @@ const HTML = `<!DOCTYPE html>
     const colorIdx = Number(sel.value);
     const tag = sel.options[sel.selectedIndex].dataset.tag;
     const text = document.getElementById('msgInput').value.trim();
-    const capsule = currentRoom ? true : document.getElementById('capsuleCheck').checked;
+    const capsule = true; // 我的天空和广场都全部锁住，零点打开
     if (!text) return;
     try {
       const payload = { author, colorIdx, tag, text, capsule };
@@ -1784,16 +2004,17 @@ const HTML = `<!DOCTYPE html>
       renderRoomBoard();
       launchWishWithIgnition(wish);
       celebrateFireworks(colorIdx);
+      feedback('celebrate');
       setPendingPhoto('');
       document.getElementById('msgInput').value = '';
       updateMsgCount();
-      if (!currentRoom) document.getElementById('capsuleCheck').checked = false;
+      document.getElementById('capsuleCheck').checked = true;
       document.body.classList.remove('keyboard-open', 'composer-open');
       renderProfile();
       if (currentRoom && !isCurrentUserOwner()) {
         modalBox.innerHTML = '<h3>🎆 挂好了</h3><p>你的话已经挂在 ' + escapeHtml(roomOwnerName || 'TA') +
-          ' 的夜空里，零点 TA 才能看到。</p>' +
-          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片夜空</button>' +
+          ' 的天空里，零点 TA 才能看到。</p>' +
+          '<div class="modal-actions"><button class="primary" id="mySkyBtn">我也要一片天空</button>' +
           '<button id="againBtn">再留一句</button><button class="plain" id="doneBtn">就这样</button></div>';
         modalBg.classList.add('open');
         modalBox.querySelector('#doneBtn').onclick = closeModal;
@@ -1945,7 +2166,7 @@ const HTML = `<!DOCTYPE html>
     g.textAlign = 'center';
     g.fillStyle = '#94a3b8';
     g.font = '28px "PingFang SC", sans-serif';
-    g.fillText(currentRoom ? (roomOwnerName || 'TA') + ' 的夜空' : '零点烟花 · 广场', w / 2, 1260);
+    g.fillText(currentRoom ? (roomOwnerName || 'TA') + ' 的天空' : '零点烟花 · 广场', w / 2, 1260);
 
     const a = document.createElement('a');
     a.download = \`跨年贺卡-\${wish.author || '祝福'}.png\`;
@@ -1978,7 +2199,7 @@ const HTML = `<!DOCTYPE html>
     if (!currentRoom) {
       modalBox.innerHTML = \`
         <h3>主人码</h3>
-        <p>广场是大家的，没有主人。建一片自己的夜空，就有主人码，换手机输码能找回。</p>
+        <p>广场是大家的，没有主人。建一片自己的天空，就有主人码，换手机输码能找回。</p>
         <div class="modal-actions"><button class="primary" id="ownerCloseBtn">知道了</button></div>\`;
       modalBg.classList.add('open');
       modalBox.querySelector('#ownerCloseBtn').onclick = closeModal;
@@ -1988,7 +2209,7 @@ const HTML = `<!DOCTYPE html>
     modalBox.innerHTML = \`
       <h3>主人码</h3>
       <p>
-        \${roomOwnerName ? escapeHtml(roomOwnerName) + ' 的夜空<br/>' : ''}
+        \${roomOwnerName ? escapeHtml(roomOwnerName) + ' 的天空<br/>' : ''}
         \${code ? '这台手机能删留言' : '这台手机还不能删留言'}\${code ? '<br/>本机主人码：<strong>' + escapeHtml(code) + '</strong>' : ''}
       </p>
       <div class="row" style="margin-bottom:12px;">
@@ -2035,7 +2256,7 @@ const HTML = `<!DOCTYPE html>
     tabRoom.classList.add('active');
     tabSquare.classList.remove('active');
     roomBadge.style.display = 'inline';
-    roomBadge.textContent = roomOwnerName ? roomOwnerName + ' 的夜空' : '我的夜空';
+    roomBadge.textContent = roomOwnerName ? roomOwnerName + ' 的天空' : '我的天空';
     roomBoard.classList.add('show');
 
     const list = loadWishes();
@@ -2069,7 +2290,7 @@ const HTML = `<!DOCTYPE html>
         safeReplaceState('?room=' + encodeURIComponent(currentRoom));
       } else {
         viewMode = 'home'; renderProfile();
-        showToast('先写你的名字');
+        showToast('先写你的名字，建我的天空');
         return;
       }
     }
@@ -2096,12 +2317,7 @@ const HTML = `<!DOCTYPE html>
   };
   document.getElementById('inviteBtn').onclick = async () => {
     if (viewMode === 'room' && isCurrentUserOwner()) {
-      const btn = document.getElementById('inviteBtn');
-      const ok = await copyText(inviteText(), '链接复制好了，发给朋友吧');
-      if (ok) {
-        btn.textContent = '复制好了，去发给朋友';
-        setTimeout(() => { btn.textContent = '邀请朋友'; }, 2600);
-      }
+      openInvite(); // 默认海报邀请，保存到相册
     } else if (viewMode === 'room') {
       const name = document.getElementById('authorInput').value.trim();
       try { await createMySky(name); } catch (err) { showToast(err.message); }
@@ -2116,7 +2332,7 @@ const HTML = `<!DOCTYPE html>
     document.body.classList.toggle('who-open');
     renderRoomBoard();
   };
-  document.getElementById('posterSmall').onclick = openInvite;
+  document.getElementById('posterSmall').onclick = () => copyText(inviteText(), '邀请话和链接复制好了，发给朋友吧');
   document.getElementById('moreBtn').onclick = () => document.body.classList.toggle('more-open');
   document.getElementById('netRetryBtn').onclick = async () => {
     hideNetError();
@@ -2128,10 +2344,48 @@ const HTML = `<!DOCTYPE html>
     document.getElementById('colorSelect').classList.toggle('show');
   };
 
-  document.getElementById('soundBtn').onclick = (e) => {
-    soundOn = !soundOn;
-    e.currentTarget.textContent = soundOn ? '🔊' : '🔇';
-  };
+  document.getElementById('soundBtn').onclick = toggleSound;
+  document.getElementById('soundToggleBtn').onclick = toggleSound;
+  syncSoundBtns();
+
+  // 串门：输朋友房门号直达对方天空+小窝
+  async function visitByDoor() {
+    const input = document.getElementById('doorInput');
+    const code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { showToast('房门号是 6 位，再核对一下'); return; }
+    try {
+      const d = await api('/api/door/' + encodeURIComponent(code));
+      currentRoom = d.id; viewMode = 'room';
+      roomDoorCode = d.doorCode || code;
+      roomNestStyle = d.nestStyle || 'warm';
+      document.body.classList.remove('composer-open', 'who-open');
+      safeReplaceState('?room=' + encodeURIComponent(d.id));
+      input.value = '';
+      await enterScope(true);
+      showToast('到 ' + (d.owner || 'TA') + ' 的天空了，留一句话吧');
+    } catch (err) { showToast(err.message); }
+  }
+  document.getElementById('visitBtn').onclick = visitByDoor;
+  document.getElementById('doorInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); visitByDoor(); }
+  });
+
+  // 小窝布置：房主一键换灯光风格
+  document.querySelectorAll('#nestStyles button').forEach(btn => {
+    btn.onclick = async () => {
+      if (!currentRoom || !isCurrentUserOwner()) { showToast('只有天空主人能布置小窝'); return; }
+      try {
+        const d = await api('/api/rooms/' + encodeURIComponent(currentRoom) + '/nest', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-owner-code': storedOwnerCode() || '' },
+          body: JSON.stringify({ style: btn.dataset.style })
+        });
+        roomNestStyle = d.nestStyle;
+        renderProfile();
+        showToast('小窝换好了');
+      } catch (err) { showToast(err.message); }
+    };
+  });
 
   const cdEl = document.getElementById('countdown');
   function tickCountdown() {
@@ -2150,7 +2404,7 @@ const HTML = `<!DOCTYPE html>
   tickCountdown();
   setInterval(tickCountdown, 1000);
 
-  if (currentRoom) lsSet('ny_last_room', currentRoom);
+  if (currentRoom && storedOwnerCode()) lsSet('ny_last_room', currentRoom); // 只记自己的天空，串门不覆盖
   window.__bootOk = true;
   var __bf = document.getElementById('bootFallback');
   if (__bf) __bf.style.display = 'none';
