@@ -1,4 +1,5 @@
-// 零点烟花 v3.5 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// 零点烟花 v3.6 · 极简互动版：每屏一个主要动作，大按钮大字（Cloudflare Workers 单文件版）
+// v3.6：邀请海报重做为 1080x1920 竖版（胶囊条/大标题/锁条/场景挂饰/底部奶白卡）。
 // v3.5：默认海报邀请存相册、声音+震动反馈、广场只留最新 10 条且全部锁到零点、
 // 「我的天空」为默认入口、跨年小窝+6 位房门号串门（老房间自动补门牌）。
 // 数据全部走服务器 KV：留言跨手机同步，所有留言零点前服务端不下发内容。
@@ -1406,60 +1407,348 @@ const HTML = `<!DOCTYPE html>
     }
     return copyFallback(t, okMsg);
   }
+  // ===== v3.6 邀请海报（1080x1920 竖版，离屏 canvas 一次绘制）=====
+  // 版式：顶部胶囊条 / 两行大标题 / 锁条 / 场景插画+留言挂饰 / 底部奶白卡
+  function posterSeedRand(seed) {
+    let s = seed >>> 0;
+    return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  function posterCapsule(g, cx, y, text, font, fg, bg, stroke) {
+    g.font = font;
+    const tw = g.measureText(text).width;
+    const w = tw + 72, h = 68;
+    g.fillStyle = bg; roundRectPath(g, cx - w / 2, y, w, h, h / 2); g.fill();
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; roundRectPath(g, cx - w / 2, y, w, h, h / 2); g.stroke(); }
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, cx, y + h / 2 + 2);
+    g.textBaseline = 'alphabetic';
+    return w;
+  }
+  function posterFirework(g, x, y, r, color, color2) {
+    g.lineCap = 'round';
+    for (let i = 0; i < 24; i++) {
+      const a = Math.PI * 2 * i / 24;
+      g.strokeStyle = i % 2 ? color : color2; g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * r * 0.28, y + Math.sin(a) * r * 0.28);
+      g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+      g.stroke();
+      g.fillStyle = i % 2 ? color2 : color;
+      g.beginPath(); g.arc(x + Math.cos(a) * r * 1.08, y + Math.sin(a) * r * 1.08, 5, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = '#fff7d6';
+    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill();
+  }
+  function posterPine(g, x, baseY, s, flip) {
+    // 雪松：三层三角树冠+积雪边+树干，flip 控制朝向微倾
+    g.save(); g.translate(x, baseY); g.scale(flip * s, s);
+    g.fillStyle = '#5b3a29'; g.fillRect(-12, -46, 24, 46);
+    const layers = [[150, -70], [118, -190], [82, -300]];
+    layers.forEach(function (L) {
+      const hw = L[0], topY = L[1] - 150;
+      g.fillStyle = '#1d3a5f';
+      g.beginPath(); g.moveTo(0, topY); g.lineTo(hw, L[1]); g.lineTo(-hw, L[1]); g.closePath(); g.fill();
+      g.fillStyle = '#2c5282';
+      g.beginPath(); g.moveTo(0, topY); g.lineTo(hw * 0.62, L[1] - 8); g.lineTo(-hw * 0.62, L[1] - 8); g.closePath(); g.fill();
+      // 积雪：沿树冠下沿画一串白圆
+      g.fillStyle = '#eef4fb';
+      for (let i = -3; i <= 3; i++) {
+        g.beginPath(); g.arc(i * hw / 3.4, L[1] - 4 - Math.abs(i) * 6, hw * 0.17, 0, Math.PI * 2); g.fill();
+      }
+    });
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(0, -452, 20, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  function posterLantern(g, x, y, s) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    const glow = g.createRadialGradient(0, 0, 4, 0, 0, 70);
+    glow.addColorStop(0, 'rgba(253,224,130,0.85)'); glow.addColorStop(1, 'rgba(253,224,130,0)');
+    g.fillStyle = glow; g.beginPath(); g.arc(0, 0, 70, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#3f2d20'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(0, -64); g.lineTo(0, -34); g.stroke();
+    g.fillStyle = '#f6c453'; roundRectPath(g, -26, -34, 52, 68, 14); g.fill();
+    g.strokeStyle = '#b45309'; g.lineWidth = 4; roundRectPath(g, -26, -34, 52, 68, 14); g.stroke();
+    g.fillStyle = '#92400e'; g.fillRect(-16, -42, 32, 10); g.fillRect(-16, 32, 32, 10);
+    g.strokeStyle = '#dc2626'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(0, 42); g.lineTo(0, 66); g.stroke();
+    g.restore();
+  }
+  function posterHouse(g, cx, baseY) {
+    // 跨年小窝：雪地小屋，屋顶积雪、暖窗、烟囱冒烟、门牌
+    g.save(); g.translate(cx, baseY);
+    // 雪地
+    g.fillStyle = '#e8eef7';
+    g.beginPath(); g.ellipse(0, 6, 430, 64, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f6f9fd';
+    g.beginPath(); g.ellipse(-60, -6, 330, 48, 0, 0, Math.PI * 2); g.fill();
+    // 烟囱+烟
+    g.fillStyle = '#8a5a44'; g.fillRect(128, -318, 52, 96);
+    g.fillStyle = 'rgba(255,255,255,0.85)';
+    [[162, -348, 22], [186, -392, 30], [222, -442, 40]].forEach(function (p) {
+      g.beginPath(); g.arc(p[0], p[1], p[2], 0, Math.PI * 2); g.fill();
+    });
+    // 墙体
+    g.fillStyle = '#f3e2c7'; roundRectPath(g, -215, -232, 430, 232, 18); g.fill();
+    g.strokeStyle = '#c9a877'; g.lineWidth = 4; roundRectPath(g, -215, -232, 430, 232, 18); g.stroke();
+    // 屋顶+积雪
+    g.fillStyle = '#b84a39';
+    g.beginPath(); g.moveTo(-268, -218); g.lineTo(0, -372); g.lineTo(268, -218); g.closePath(); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath();
+    g.moveTo(-268, -218); g.lineTo(0, -372); g.lineTo(268, -218);
+    g.lineTo(216, -218); g.lineTo(0, -330); g.lineTo(-216, -218);
+    g.closePath(); g.fill();
+    for (let i = -4; i <= 4; i++) {
+      g.beginPath(); g.arc(i * 58, -216 + Math.abs(i) * 2, 30, 0, Math.PI * 2); g.fill();
+    }
+    // 暖窗（两扇，十字窗棂）
+    [-128, 128].forEach(function (wx) {
+      const glow = g.createRadialGradient(wx, -140, 6, wx, -140, 110);
+      glow.addColorStop(0, 'rgba(253,224,130,0.75)'); glow.addColorStop(1, 'rgba(253,224,130,0)');
+      g.fillStyle = glow; g.beginPath(); g.arc(wx, -140, 110, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fcd34d'; roundRectPath(g, wx - 52, -192, 104, 104, 14); g.fill();
+      g.strokeStyle = '#92400e'; g.lineWidth = 6; roundRectPath(g, wx - 52, -192, 104, 104, 14); g.stroke();
+      g.beginPath();
+      g.moveTo(wx, -192); g.lineTo(wx, -88);
+      g.moveTo(wx - 52, -140); g.lineTo(wx + 52, -140);
+      g.stroke();
+    });
+    // 门+门牌房门号
+    g.fillStyle = '#7c4a2d'; roundRectPath(g, -46, -168, 92, 168, 40); g.fill();
+    g.strokeStyle = '#5b3a29'; g.lineWidth = 5; roundRectPath(g, -46, -168, 92, 168, 40); g.stroke();
+    g.fillStyle = '#fbbf24'; g.beginPath(); g.arc(28, -84, 8, 0, Math.PI * 2); g.fill();
+    if (roomDoorCode) {
+      g.fillStyle = '#fff8e7'; roundRectPath(g, -86, -232, 172, 46, 23); g.fill();
+      g.strokeStyle = '#c9a877'; g.lineWidth = 3; roundRectPath(g, -86, -232, 172, 46, 23); g.stroke();
+      g.fillStyle = '#7c4a2d'; g.font = 'bold 30px "PingFang SC", sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(roomDoorCode, 0, -208);
+      g.textBaseline = 'alphabetic';
+    }
+    g.restore();
+  }
+  function posterOrnamentIcon(g, kind, x, y, s, color) {
+    // 留言挂饰小图标（萌系简笔）：烟花/信封/星星/雪花/灯笼/千纸鹤
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (kind === 0) { // 烟花
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI * 2 * i / 12;
+        g.strokeStyle = color; g.lineWidth = 7;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 14, Math.sin(a) * 14);
+        g.lineTo(Math.cos(a) * 44, Math.sin(a) * 44);
+        g.stroke();
+        g.fillStyle = '#fde68a';
+        g.beginPath(); g.arc(Math.cos(a) * 52, Math.sin(a) * 52, 6, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.fill();
+    } else if (kind === 1) { // 信封
+      g.fillStyle = '#fff8e7'; roundRectPath(g, -52, -38, 104, 76, 14); g.fill();
+      g.strokeStyle = color; g.lineWidth = 6; roundRectPath(g, -52, -38, 104, 76, 14); g.stroke();
+      g.beginPath(); g.moveTo(-52, -30); g.lineTo(0, 12); g.lineTo(52, -30); g.stroke();
+      g.fillStyle = '#f472b6';
+      g.beginPath();
+      g.moveTo(0, 26);
+      g.bezierCurveTo(-22, 8, -12, -8, 0, 2);
+      g.bezierCurveTo(12, -8, 22, 8, 0, 26);
+      g.fill();
+    } else if (kind === 2) { // 星星
+      g.fillStyle = '#fcd34d'; g.strokeStyle = '#d97706'; g.lineWidth = 5;
+      g.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + Math.PI * i / 5;
+        const r = i % 2 ? 26 : 56;
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#92400e';
+      g.beginPath(); g.arc(-13, -4, 5, 0, Math.PI * 2); g.arc(13, -4, 5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#92400e'; g.lineWidth = 4;
+      g.beginPath(); g.arc(0, 6, 11, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    } else if (kind === 3) { // 雪花
+      g.strokeStyle = '#bae6fd'; g.lineWidth = 8;
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI * i / 3;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 50, Math.sin(a) * 50); g.stroke();
+        const bx = Math.cos(a) * 34, by = Math.sin(a) * 34;
+        [0.7, -0.7].forEach(function (d) {
+          g.lineWidth = 6;
+          g.beginPath(); g.moveTo(bx, by);
+          g.lineTo(bx + Math.cos(a + d) * 20, by + Math.sin(a + d) * 20);
+          g.stroke();
+        });
+      }
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
+    } else if (kind === 4) { // 灯笼
+      g.strokeStyle = '#fde68a'; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(0, -58); g.lineTo(0, -40); g.stroke();
+      g.fillStyle = color;
+      g.beginPath(); g.ellipse(0, 0, 44, 40, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 4;
+      [-24, 0, 24].forEach(function (ox) {
+        g.beginPath(); g.ellipse(ox * 0.4, 0, Math.abs(ox) + 8, 40, 0, 0, Math.PI * 2); g.stroke();
+      });
+      g.fillStyle = '#fbbf24'; g.fillRect(-18, -48, 36, 10); g.fillRect(-18, 38, 36, 10);
+      g.strokeStyle = '#dc2626'; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(0, 48); g.lineTo(0, 68); g.stroke();
+    } else { // 千纸鹤
+      g.fillStyle = '#fbcfe8'; g.strokeStyle = '#db2777'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(-56, 18); g.lineTo(0, -8); g.lineTo(-14, 34); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#f9a8d4';
+      g.beginPath(); g.moveTo(56, -30); g.lineTo(6, -2); g.lineTo(30, 30); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#fdf2f8';
+      g.beginPath(); g.moveTo(-14, 34); g.lineTo(0, -8); g.lineTo(30, 30); g.lineTo(2, 44); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(30, 30); g.lineTo(58, 8); g.lineTo(44, 34); g.closePath(); g.fill(); g.stroke();
+    }
+    g.restore();
+  }
+  function posterNameTag(g, x, y, name) {
+    const label = String(name || '匿名好友').slice(0, 6);
+    g.font = 'bold 32px "PingFang SC", sans-serif';
+    const w = Math.max(96, g.measureText(label).width + 44);
+    g.fillStyle = '#fff8e7'; roundRectPath(g, x - w / 2, y, w, 52, 26); g.fill();
+    g.strokeStyle = '#e7c98a'; g.lineWidth = 3; roundRectPath(g, x - w / 2, y, w, 52, 26); g.stroke();
+    g.fillStyle = '#6b4f2a'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, x, y + 28);
+    g.textBaseline = 'alphabetic';
+  }
   function drawPoster() {
     return new Promise((resolve) => {
-      const w = 1080, h = 1440, c = document.createElement('canvas');
+      const w = 1080, h = 1920, c = document.createElement('canvas');
       c.width = w; c.height = h;
       const g = c.getContext('2d');
+      const owner = (roomOwnerName || '我').slice(0, 10);
+      const serif = '"Songti SC", "STSong", "SimSun", serif';
+      const sans = '"PingFang SC", "Microsoft YaHei", sans-serif';
+      // 背景：深蓝天空渐变
       const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#040714'); grad.addColorStop(0.55, '#131d42'); grad.addColorStop(1, '#1e1b4b');
+      grad.addColorStop(0, '#0a1638'); grad.addColorStop(0.45, '#16265c');
+      grad.addColorStop(0.78, '#27407e'); grad.addColorStop(1, '#3b5a9e');
       g.fillStyle = grad; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 140; i++) {
-        g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.85) + ')';
-        g.beginPath(); g.arc(Math.random() * w, Math.random() * h * 0.7, Math.random() * 2.4, 0, Math.PI * 2); g.fill();
+      // 星星（固定种子，每次生成一致）
+      const rand = posterSeedRand(20270101);
+      for (let i = 0; i < 220; i++) {
+        g.fillStyle = 'rgba(255,255,255,' + (0.25 + rand() * 0.7) + ')';
+        g.beginPath(); g.arc(rand() * w, rand() * h * 0.72, 1 + rand() * 2.6, 0, Math.PI * 2); g.fill();
       }
-      const cols = ['#fbbf24', '#f472b6', '#38bdf8', '#34d399'];
-      [[240, 300], [840, 240], [560, 430]].forEach((pt, k) => {
-        g.strokeStyle = cols[k % 4]; g.lineWidth = 4;
-        for (let i = 0; i < 28; i++) {
-          const a = Math.PI * 2 * i / 28;
-          g.beginPath();
-          g.moveTo(pt[0] + Math.cos(a) * 30, pt[1] + Math.sin(a) * 30);
-          g.lineTo(pt[0] + Math.cos(a) * 130, pt[1] + Math.sin(a) * 130);
-          g.stroke();
+      // 大月亮（左上，标题之后）
+      const moonGlow = g.createRadialGradient(196, 356, 40, 196, 356, 300);
+      moonGlow.addColorStop(0, 'rgba(240,246,255,0.5)'); moonGlow.addColorStop(1, 'rgba(240,246,255,0)');
+      g.fillStyle = moonGlow; g.beginPath(); g.arc(196, 356, 300, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e9eff9'; g.beginPath(); g.arc(196, 356, 148, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(190,205,230,0.5)';
+      [[150, 310, 26], [238, 392, 34], [182, 428, 18]].forEach(function (p) {
+        g.beginPath(); g.arc(p[0], p[1], p[2], 0, Math.PI * 2); g.fill();
+      });
+      // 顶部胶囊条：头像字圆圈 + XX 的天空
+      g.font = 'bold 40px ' + sans;
+      const capText = owner + ' 的天空';
+      const capW = g.measureText(capText).width + 150;
+      g.fillStyle = 'rgba(10,22,56,0.55)';
+      roundRectPath(g, w / 2 - capW / 2, 56, capW, 84, 42); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 2;
+      roundRectPath(g, w / 2 - capW / 2, 56, capW, 84, 42); g.stroke();
+      g.fillStyle = '#b7e4c7';
+      g.beginPath(); g.arc(w / 2 - capW / 2 + 56, 98, 34, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#14532d'; g.font = 'bold 38px ' + sans;
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(owner.slice(0, 1), w / 2 - capW / 2 + 56, 100);
+      g.fillStyle = '#f8fafc'; g.font = 'bold 40px ' + sans; g.textAlign = 'left';
+      g.fillText(capText, w / 2 - capW / 2 + 108, 100);
+      g.textBaseline = 'alphabetic';
+      // 大标题两行（衬线粗体，第二行关键词金色大字）
+      g.textAlign = 'center';
+      g.fillStyle = '#fdf6e3'; g.font = 'bold 96px ' + serif;
+      g.fillText('来给我的天空', w / 2, 300);
+      const seg = [['挂一朵', '#fdf6e3', 118], ['烟花', '#fbbf24', 150], ['吧', '#fdf6e3', 118]];
+      let totalW = 0;
+      seg.forEach(function (s) { g.font = 'bold ' + s[2] + 'px ' + serif; totalW += g.measureText(s[0]).width; });
+      let sx = w / 2 - totalW / 2;
+      g.textAlign = 'left';
+      seg.forEach(function (s) {
+        g.font = 'bold ' + s[2] + 'px ' + serif; g.fillStyle = s[1];
+        g.fillText(s[0], sx, 452);
+        sx += g.measureText(s[0]).width;
+      });
+      // 锁条胶囊
+      posterCapsule(g, w / 2, 506, '🔒 1月1日零点一起拆开', 'bold 40px ' + sans,
+        '#f8fafc', 'rgba(10,22,56,0.55)', 'rgba(255,255,255,0.4)');
+      // 场景烟花
+      posterFirework(g, 150, 700, 92, '#f472b6', '#fbbf24');
+      posterFirework(g, 932, 660, 104, '#38bdf8', '#a78bfa');
+      posterFirework(g, 856, 940, 70, '#34d399', '#fde68a');
+      posterFirework(g, 196, 1010, 62, '#fbbf24', '#f472b6');
+      // 两侧雪松+灯笼
+      posterPine(g, 66, 1560, 1.05, 1);
+      posterPine(g, 1014, 1560, 1.05, -1);
+      posterLantern(g, 150, 1180, 0.9);
+      posterLantern(g, 930, 1180, 0.9);
+      // 留言挂饰：最多 8 个（图标+署名牌），空位虚线 +
+      const shown = wishesCache.slice(0, 8);
+      const slots = [
+        [300, 726], [540, 690], [780, 726],
+        [220, 952], [450, 986], [660, 986], [880, 952],
+        [540, 1186]
+      ];
+      const iconCols = ['#f472b6', '#38bdf8', '#fbbf24', '#34d399'];
+      slots.forEach(function (pt, i) {
+        // 挂绳
+        g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 3;
+        g.setLineDash([2, 8]);
+        g.beginPath(); g.moveTo(pt[0], pt[1] - 108); g.lineTo(pt[0], pt[1] - 58); g.stroke();
+        g.setLineDash([]);
+        if (i < shown.length) {
+          const wish = shown[i];
+          posterOrnamentIcon(g, i % 6, pt[0], pt[1], 1,
+            iconCols[(wish.colorIdx || 0) % iconCols.length]);
+          posterNameTag(g, pt[0], pt[1] + 66, wish.author);
+        } else if (i === shown.length) {
+          g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 4;
+          g.setLineDash([12, 10]);
+          g.beginPath(); g.arc(pt[0], pt[1], 54, 0, Math.PI * 2); g.stroke();
+          g.setLineDash([]);
+          g.fillStyle = 'rgba(255,255,255,0.9)';
+          g.font = 'bold 64px ' + sans; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText('+', pt[0], pt[1] + 2);
+          g.textBaseline = 'alphabetic';
+          posterNameTag(g, pt[0], pt[1] + 66, '等你来');
         }
       });
-      g.textAlign = 'center';
-      g.fillStyle = '#f8fafc'; g.font = 'bold 76px "PingFang SC", sans-serif';
-      g.fillText((roomOwnerName || '我') + ' 的天空', w / 2, 640);
-      g.fillStyle = '#fde68a'; g.font = '40px "PingFang SC", sans-serif';
-      g.fillText('来给我留一句话', w / 2, 716);
-      g.fillStyle = '#cbd5e1'; g.font = '34px "PingFang SC", sans-serif';
-      g.fillText('零点打开 · 还有 ' + daysLeft() + ' 天', w / 2, 782);
-      g.fillText('已经有 ' + roomCount + ' 个朋友来过', w / 2, 836);
-      if (roomDoorCode) {
-        g.fillStyle = '#fde68a'; g.font = 'bold 54px "PingFang SC", sans-serif';
-        g.fillText('房门号 ' + roomDoorCode, w / 2, 902);
-        g.fillStyle = '#cbd5e1'; g.font = '30px "PingFang SC", sans-serif';
-        g.fillText('扫码，或输房门号来串门', w / 2, 948);
-      }
+      // 跨年小窝（天空下面）
+      posterHouse(g, w / 2, 1566);
+      // 底部奶白圆角卡：左二维码，右大字+小字+房门号
+      const cardY = 1596, cardH = 288;
+      g.fillStyle = '#fdf8ec';
+      roundRectPath(g, 36, cardY, w - 72, cardH, 48); g.fill();
       const link = roomLink();
       const finish = (qrOk) => {
-        if (!qrOk) {
-          g.fillStyle = '#f8fafc'; g.font = '32px "PingFang SC", sans-serif';
-          g.fillText('打开链接留一句话：', w / 2, 1080);
-          g.font = '30px monospace'; g.fillText(link, w / 2, 1140);
+        if (qrOk) {
+          g.fillStyle = '#ffffff';
+          roundRectPath(g, 72, cardY + 30, 228, 228, 28); g.fill();
+        } else {
+          g.fillStyle = '#6b4f2a'; g.font = 'bold 30px ' + sans; g.textAlign = 'center';
+          g.fillText('打开链接', 186, cardY + 96);
+          g.fillText('给我挂朵烟花', 186, cardY + 142);
+          g.font = '24px monospace'; g.fillStyle = '#8a6d3b';
+          g.fillText('go.lingdian2027.top', 186, cardY + 196);
         }
-        g.fillStyle = '#94a3b8'; g.font = '28px "PingFang SC", sans-serif';
-        g.fillText(link, w / 2, 1310);
-        g.fillText('零点烟花 · 1月1日零点打开', w / 2, 1358);
+        g.textAlign = 'left';
+        g.fillStyle = '#4a3520'; g.font = 'bold 56px ' + sans;
+        g.fillText('长按识别，给我挂朵烟花', 344, cardY + 104);
+        g.fillStyle = '#8a6d3b'; g.font = '34px ' + sans;
+        g.fillText('零点烟花 · 留言先保密，零点才能拆开', 344, cardY + 168);
+        g.fillStyle = '#b45309'; g.font = 'bold 38px ' + sans;
+        g.fillText(roomDoorCode ? '房门号 ' + roomDoorCode + ' · 输号也能串门' : '已经有 ' + roomCount + ' 个朋友来过',
+          344, cardY + 232);
         resolve(c.toDataURL('image/png'));
       };
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        g.fillStyle = '#fff'; roundRectPath(g, w / 2 - 150, 972, 300, 300, 24); g.fill();
-        g.drawImage(img, w / 2 - 135, 987, 270, 270);
+        g.drawImage(img, 84, cardY + 42, 204, 204);
         finish(true);
       };
       img.onerror = () => finish(false);
