@@ -282,7 +282,15 @@ async function route(req,env){
       return json({passwordRequired:true,needsRoomPassword:false,entryToken:await issue(id,room,'entry')});
     }
     if(verify){
+      // Ownership needs BOTH the owner code and the room password.
+      // Rooms whose password is not set yet (first-entry setup pending
+      // or legacy no-password rooms) can only check the owner code,
+      // otherwise the owner could never recover to set a password.
+      // Hanging a blessing is unaffected: room number / share link only.
       check(typeof data.ownerCode==='string' && await hash(data.ownerCode.trim().toUpperCase().replace(/[\s-]/g,''))===room.ownerHash,'主人码不对，请再核对一下',403);
+      if(room.roomPasswordHash)
+        check(typeof data.roomPassword==='string'&&
+          await hash('room-password:'+id+':'+data.roomPassword)===room.roomPasswordHash,'房间密码不对，请再核对一下',403);
       return json({ownerToken:await issue(id,room),entryToken:await issue(id,room,'entry'),
         needsRoomPassword:!!room.passwordSetupRequired&&!room.roomPasswordHash});
     }
@@ -466,8 +474,8 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
 <div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><p>种下后第一次进入自己的房间时，再设置房间密码（8 位数字加字母）。</p><button class="btn red" id="create">种下新年树</button></div>
-<div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
-<div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
+<div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」，输入主人码和房间密码。</p><button class="btn red" id="saved">已保存，继续</button></div>
+<div id="verifyBox" hidden><p>认领所有权需主人码加房间密码，两者都对才能进。</p><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><input id="ownerRoomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码"><button id="verify" class="btn red">认领我的树</button></div>
 <div id="passwordBox" hidden><p>挂祝福不用密码；输入房间密码后，才能看留言内容和照片。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码"><button id="unlockRoom" class="btn red">看留言内容</button></div>
 <div id="setPasswordBox" hidden><p>第一次进入自己的房间，先设置房间密码（8 位数字加字母）。朋友搜房间号可直接挂祝福，看留言内容需输这个密码；专属链接和海报二维码免密码。</p><input id="newRoomPassword" type="password" required minlength="8" maxlength="8" autocomplete="off" placeholder="房间密码（8 位数字加字母）"><button id="setRoomPassword" class="btn red">设置房间密码</button></div>
 <div id="searchBox" hidden><p>输入房间号就能进去挂祝福；看留言内容需房间密码。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号"><button id="goSearch" class="btn red">去这棵树</button></div>
@@ -775,11 +783,11 @@ bind('create',async()=>{
   try{history.replaceState(null,'','/')}catch(e){}
 });
 $('saved').onclick=()=>{close();if(room.needsRoomPassword)askSetPassword();else share()};
-function recover(){$('pin').value='';show('verifyBox','输入主人码')}
+function recover(){$('pin').value='';$('ownerRoomPin').value='';show('verifyBox','输入主人码和房间密码')}
 $('recover').onclick=recover;
 bind('verify',async()=>{
-  const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value});
-  token=r.ownerToken;entryToken=r.entryToken;save('token:'+id,token);save('entryToken:'+id,entryToken);save('room',id);visitor=false;$('pin').value='';
+  const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value,roomPassword:$('ownerRoomPin').value});
+  token=r.ownerToken;entryToken=r.entryToken;save('token:'+id,token);save('entryToken:'+id,entryToken);save('room',id);visitor=false;$('pin').value='';$('ownerRoomPin').value='';
   close();render();await refresh();if(!room.needsRoomPassword)list();
   try{history.replaceState(null,'','/')}catch(e){}
 });
