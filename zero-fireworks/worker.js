@@ -1,5 +1,10 @@
 // 零点新年树 · Cloudflare Workers ES Module · KV binding: MESSAGES
 const UNLOCK_AT = Date.parse('2026-12-31T16:00:00Z');
+// Preset lucky rooms: owner code is a private 12-char code known only to
+// the site owner (only its SHA-256 is in code). It must NOT equal the
+// room number: anyone who searches the number could otherwise claim
+// owner rights and delete blessings. Room password stays the number.
+const SPECIAL_OWNER_HASH={'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'};
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = a => Array.from(new Uint8Array(a), b => b.toString(16).padStart(2,'0')).join('');
@@ -204,22 +209,23 @@ async function route(req,env){
   if(verify||passwordVerify||passwordSet||add) await rate(req,kv,verify?'verify':passwordVerify||passwordSet?'password':'message');
   const data=post?await body(req):{};
   // Preset lucky-number rooms: seeded lazily on first visit, only if absent,
-  // so existing messages/owner data are never overwritten. Owner code = room id,
-  // stored only as its SHA-256 hash like every other room. Their room
-  // password is also the room number (the search-by-number easter egg);
-  // rooms seeded before mandatory passwords get that hash added in place.
+  // so existing messages are never overwritten. Owner code is private
+  // (SPECIAL_OWNER_HASH); rooms seeded when owner code equalled the room
+  // number get migrated in place. Room password stays the room number
+  // (the search-by-number easter egg).
   async function ensureSpecialRoom(){
     if(id!=='666666'&&id!=='888888'&&id!=='100925'&&id!=='101123')return;
     await serial(rk,async()=>{
       const existing=await kv.get(rk,'json');
       const roomPasswordHash=await hash('room-password:'+id+':'+id);
       if(!existing){
-        const room={name:id,ownerHash:await hash(id),roomPasswordHash,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
+        const room={name:id,ownerHash:SPECIAL_OWNER_HASH[id],roomPasswordHash,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
         await put(kv,rk,JSON.stringify(room));
-      }else if(!existing.roomPasswordHash){
-        existing.roomPasswordHash=roomPasswordHash;
-        delete existing.passwordSetupRequired;
-        await put(kv,rk,JSON.stringify(existing));
+      }else{
+        let changed=false;
+        if(existing.ownerHash===await hash(id)){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
+        if(!existing.roomPasswordHash){existing.roomPasswordHash=roomPasswordHash;delete existing.passwordSetupRequired;changed=true}
+        if(changed)await put(kv,rk,JSON.stringify(existing));
       }
     });
   }
@@ -265,7 +271,7 @@ async function route(req,env){
       return json({passwordRequired:true,needsRoomPassword:false,entryToken:await issue(id,room,'entry')});
     }
     if(verify){
-      check(typeof data.ownerCode==='string' && await hash(data.ownerCode.trim().toUpperCase())===room.ownerHash,'主人码不对，请再核对一下',403);
+      check(typeof data.ownerCode==='string' && await hash(data.ownerCode.trim().toUpperCase().replace(/[\s-]/g,''))===room.ownerHash,'主人码不对，请再核对一下',403);
       return json({ownerToken:await issue(id,room),entryToken:await issue(id,room,'entry'),
         needsRoomPassword:!!room.passwordSetupRequired&&!room.roomPasswordHash});
     }
