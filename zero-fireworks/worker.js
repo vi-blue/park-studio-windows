@@ -1,19 +1,9 @@
 // 零点新年树 · Cloudflare Workers ES Module · KV binding: MESSAGES
 const UNLOCK_AT = Date.parse('2026-12-31T16:00:00Z');
-// Preset lucky rooms: owner code equals the room number (site owner's
-// choice; only its SHA-256 is in code). Room passwords are preset per
-// room (666666 / 888888 keep the number; 100925 / 101123 use short
-// custom passwords) and only their salted SHA-256 hashes are in code.
-// OLD_SPECIAL_OWNER_HASHES (v9.3 long codes, v9.4 simple codes) are kept
-// only so rooms already migrated to those codes rotate back to the
-// room-number owner code in place.
-const SPECIAL_OWNER_HASH={'666666':'94edf28c6d6da38fd35d7ad53e485307f89fbeaf120485c8d17a43f323deee71','888888':'92925488b28ab12584ac8fcaa8a27a0f497b2c62940c8f4fbc8ef19ebc87c43e','100925':'d8e697faa30a88e547976f03df77154dc8b0841daa6eb587a611660d4528cdbc','101123':'b6f1aab067b35e9a7be3b9a571a794494ebe6da6d18b09c80233e3e80cd22169'};
-const OLD_SPECIAL_OWNER_HASHES=[
- {'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'},
- {'666666':'2460ab8cd990c166b5782a80d193f76d255cde4b901f0ac9ad70e3719bd2b0ad','888888':'d7de6c75cc2806ea7368e5c93f091f91a0138dcc35bf7bac6d789ad3fbd7bd17','100925':'4cc8685c62608cfdf5c03f89cdbc70d7a778b71bd12431e269b1af4e8acb31cd','101123':'ce03ece9e6343d6a7a9c937d6f9fa489d8f7471315086cdf2cfacc273d18ec71'}
-];
-// Salted hashes: SHA-256('room-password:'+roomId+':'+password).
-const SPECIAL_ROOM_PASSWORD_HASH={'666666':'959ad33b87d5a76c29c672d4ce7bca13f5e0081ac24d8a448ef6d178b1e53675','888888':'897f6d6f17d778917905ec68dd4adf9b9ba40fe30a4576a9bf0e040f3a8ab3a9','100925':'9033026710b2fefd738cb22a9e425b7bebbd7d0fe42bdc3a7def02b262311cc8','101123':'5e0092be19c47fdd435aa57f96e1917a8e0ac35a509223bc5cd7e74a2263f459'};
+// Preset lucky rooms stay reachable by their direct links
+// (?room=666666 etc.), seeded lazily below. There is no room
+// password, owner code or room-number search: naming a tree creates
+// it, and the exclusive link is how friends arrive to hang a blessing.
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = a => Array.from(new Uint8Array(a), b => b.toString(16).padStart(2,'0')).join('');
@@ -96,37 +86,27 @@ async function rate(req,kv,action){
 async function tokenKey(room){
   return crypto.subtle.importKey('raw',encoder.encode(room.signingKey),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
 }
-async function issue(id,room,scope='owner'){
-  // Owner tokens last 2h; guest tokens (room-password entry) are short-lived: 1h.
-  // Entry tokens ride in the owner's exclusive link / poster QR code so
-  // invited friends skip the room password; keep them long-lived (180 days)
-  // because posters may be scanned any time before and after New Year.
-  const ttl=scope==='entry'?180*86400000:scope==='guest'?3600000:2*3600000;
-  const payload=id+'.'+scope+'.'+(Date.now()+ttl);
+async function issue(id,room){
+  // Invisible creator-device token, stored only in the creator's
+  // browser so that device can delete blessings. It is never shown,
+  // typed or claimed; friends only ever use the exclusive link.
+  const payload=id+'.owner.'+(Date.now()+180*86400000);
   const sig=await crypto.subtle.sign('HMAC',await tokenKey(room),encoder.encode(payload));
   return payload+'.'+btoa(String.fromCharCode(...new Uint8Array(sig)));
 }
-async function tokenScope(req,id,room){
+async function validOwnerToken(req,id,room){
   const auth=req.headers.get('authorization')||'';
-  const scoped=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.(owner|guest|entry)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(auth);
-  if(scoped&&scoped[1]===id&&Number(scoped[3])>Date.now()&&
-    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(scoped[4]),encoder.encode(id+'.'+scoped[2]+'.'+scoped[3])))
-    return scoped[2];
-  // Legacy owner tokens (id.exp.sig, issued before scopes existed) stay valid.
+  const scoped=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.owner\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(auth);
+  if(scoped&&scoped[1]===id&&Number(scoped[2])>Date.now()&&
+    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(scoped[3]),encoder.encode(id+'.owner.'+scoped[2])))
+    return true;
+  // Legacy creator tokens (id.exp.sig) from earlier versions stay valid.
   const legacy=/^Bearer ([a-f0-9]{24}|666666|888888|100925|101123)\.(\d{13})\.([a-zA-Z0-9+/]{43}=)$/.exec(auth);
-  if(legacy&&legacy[1]===id&&Number(legacy[2])>Date.now()&&
-    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(legacy[3]),encoder.encode(id+'.'+legacy[2])))
-    return 'owner';
-  return null;
+  return !!(legacy&&legacy[1]===id&&Number(legacy[2])>Date.now()&&
+    await crypto.subtle.verify('HMAC',await tokenKey(room),bytes(legacy[3]),encoder.encode(id+'.'+legacy[2])));
 }
 async function authorize(req,id,room){
-  check(await tokenScope(req,id,room)==='owner','请重新输入这棵树的主人码',403);
-}
-async function requireRoomAccess(req,id,room){
-  // Only viewing message content / photos is gated. Hanging a blessing
-  // never needs the room password, even when arriving by room number.
-  if(!room.roomPasswordHash&&!room.passwordSetupRequired)return;
-  check(await tokenScope(req,id,room),'看留言内容需先输入房间密码',403);
+  check(await validOwnerToken(req,id,room),'只有种下这棵树的设备能删除祝福',403);
 }
 function visible(m,open){
   const {id,author,color,createdAt,hasPhoto}=m;
@@ -190,53 +170,37 @@ async function route(req,env){
     check(typeof rawName==='string'&&rawName.trim(),'先给树起个名字');
     const name=clean(rawName,12);
     const roomId=hex(random(12));
-    // No room password at creation time: the owner is prompted to set
-    // one (exactly 8 chars, digits + letters) on first entering their
-    // own room. Until then
-    // passwordSetupRequired keeps message content / photos gated for
-    // search-by-number arrivals, while hanging a blessing stays open
-    // and the exclusive link / poster QR entry token skips everything.
-    let ownerNumber;
-    do{ownerNumber=new DataView(random(4).buffer).getUint32(0)}while(ownerNumber>=4294000000);
-    const ownerCode=String(ownerNumber%1000000).padStart(6,'0');
-    const room={name,ownerHash:await hash(ownerCode),passwordSetupRequired:true,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
+    // Naming the tree creates it immediately: no password to set and
+    // no owner code to save. The exclusive link is the invitation.
+    const room={name,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
     await put(kv,'room:'+roomId,JSON.stringify(room));
-    const entryToken=await issue(roomId,room,'entry');
-    return json({roomId,name,ownerCode,passwordRequired:false,needsRoomPassword:true,ownerToken:await issue(roomId,room),entryToken,
-      url:'https://go.lingdian2027.top/?room='+roomId+'&entry='+encodeURIComponent(entryToken),now:Date.now()},201);
+    return json({roomId,name,ownerToken:await issue(roomId,room),
+      url:'https://go.lingdian2027.top/?room='+roomId,now:Date.now()},201);
   }
-  const match=/^\/api\/rooms\/([a-f0-9]{24}|666666|888888|100925|101123)(?:\/(owner\/verify|password\/verify|password\/set|messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
+  const match=/^\/api\/rooms\/([a-f0-9]{24}|666666|888888|100925|101123)(?:\/(messages)(?:\/([a-f0-9]{24})(\/photo)?)?)?$/.exec(path);
   check(match,'找不到这个地址',404);
   const [,id,action,mid,photo]=match;
   const rk='room:'+id,mk='msg:'+id+':',pk='photo:'+id+':';
   const open=Date.now()>=UNLOCK_AT;
   if(photo) check(open,'跨年零点才能看照片',403);
-  const verify=post && action==='owner/verify' && !mid;
-  const passwordVerify=post && action==='password/verify' && !mid;
-  const passwordSet=post && action==='password/set' && !mid;
   const add=post && action==='messages' && !mid;
   const del=method==='DELETE' && action==='messages' && mid && !photo;
-  if(verify||passwordVerify||passwordSet||add) await rate(req,kv,verify?'verify':passwordVerify||passwordSet?'password':'message');
+  if(add) await rate(req,kv,'message');
   const data=post?await body(req):{};
-  // Preset lucky-number rooms: seeded lazily on first visit, only if absent,
-  // so existing messages are never overwritten. Owner code equals the
-  // room number (SPECIAL_OWNER_HASH); rooms migrated to older preset
-  // owner codes rotate back in place. Room password is preset per room
-  // (SPECIAL_ROOM_PASSWORD_HASH); rooms seeded with an older preset
-  // password rotate to the current one in place, messages untouched.
+  // Preset lucky-number rooms: seeded lazily on first visit, only if
+  // absent, so existing messages are never overwritten. Rooms seeded
+  // by older versions have their obsolete credential fields stripped
+  // in place; messages and the signing key are untouched.
   async function ensureSpecialRoom(){
     if(id!=='666666'&&id!=='888888'&&id!=='100925'&&id!=='101123')return;
     await serial(rk,async()=>{
       const existing=await kv.get(rk,'json');
-      const roomPasswordHash=SPECIAL_ROOM_PASSWORD_HASH[id];
       if(!existing){
-        const room={name:id,ownerHash:SPECIAL_OWNER_HASH[id],roomPasswordHash,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
+        const room={name:id,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
         await put(kv,rk,JSON.stringify(room));
-      }else{
-        let changed=false;
-        if(OLD_SPECIAL_OWNER_HASHES.some(h=>existing.ownerHash===h[id])){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
-        if(existing.roomPasswordHash!==roomPasswordHash){existing.roomPasswordHash=roomPasswordHash;delete existing.passwordSetupRequired;changed=true}
-        if(changed)await put(kv,rk,JSON.stringify(existing));
+      }else if('ownerHash' in existing||'roomPasswordHash' in existing||'passwordSetupRequired' in existing){
+        delete existing.ownerHash;delete existing.roomPasswordHash;delete existing.passwordSetupRequired;
+        await put(kv,rk,JSON.stringify(existing));
       }
     });
   }
@@ -244,61 +208,18 @@ async function route(req,env){
     const room=await kv.get(rk,'json');
     check(room,'还没找到这棵树，稍后再试试',404);
     if(get && !action){
-      const passwordRequired=!!room.roomPasswordHash;
-      const needsRoomPassword=!!room.passwordSetupRequired&&!passwordRequired;
-      const scope=await tokenScope(req,id,room);
-      // Search-by-number arrivals can always enter and hang a blessing;
-      // the room password only gates viewing message content / photos
-      // after midnight. Counts, ornaments and authors stay visible,
-      // text is withheld while contentLocked (locked kept as an alias).
-      const contentLocked=(passwordRequired||needsRoomPassword)&&!scope;
+      // Anyone holding the exclusive link can enter and hang a
+      // blessing. Message text and photos stay sealed for everyone
+      // until midnight; after that the link opens them directly.
       const rows=await readMessages(kv,room.msgIds.map(x=>mk+x));
-      // Only the owner receives a fresh entry token here, so the invite
-      // link / poster QR they share always carries password-free entry.
-      // needsRoomPassword is owner-only: it drives the first-entry
-      // set-password prompt (preset lucky rooms already have a hash).
-      return json({roomId:id,name:room.name,passwordRequired,
-        needsRoomPassword:scope==='owner'?needsRoomPassword:false,
-        locked:contentLocked,contentLocked,msgCount:room.msgCount,photoCount:room.photoCount,
-        ...(scope==='owner'?{entryToken:await issue(id,room,'entry')}:{}),
-        now:Date.now(),unlockAt:UNLOCK_AT,unlocked:open,messages:rows.map(m=>visible(m,open&&!contentLocked))});
-    }
-    if(passwordVerify){
-      check(room.roomPasswordHash,room.passwordSetupRequired?'主人还没设置房间密码':'这棵树没有设房间密码',403);
-      check(typeof data.roomPassword==='string'&&
-        await hash('room-password:'+id+':'+data.roomPassword)===room.roomPasswordHash,'房间密码不对，请再核对一下',403);
-      return json({guestToken:await issue(id,room,'guest'),passwordRequired:true});
-    }
-    if(passwordSet){
-      // First-entry setup, owner only, exactly once. Only the salted
-      // SHA-256 is stored; afterwards search arrivals need it to view
-      // content, while hanging and the entry link stay password-free.
-      await authorize(req,id,room);
-      check(!room.roomPasswordHash,'已经设过房间密码了',409);
-      check(typeof data.roomPassword==='string'&&/^[A-Za-z0-9]{8}$/.test(data.roomPassword)&&/[0-9]/.test(data.roomPassword)&&/[A-Za-z]/.test(data.roomPassword),'请设置房间密码（8 位，数字加字母）');
-      room.roomPasswordHash=await hash('room-password:'+id+':'+data.roomPassword);
-      delete room.passwordSetupRequired;
-      await put(kv,rk,JSON.stringify(room));
-      return json({passwordRequired:true,needsRoomPassword:false,entryToken:await issue(id,room,'entry')});
-    }
-    if(verify){
-      // Ownership needs BOTH the owner code and the room password.
-      // Rooms whose password is not set yet (first-entry setup pending
-      // or legacy no-password rooms) can only check the owner code,
-      // otherwise the owner could never recover to set a password.
-      // Hanging a blessing is unaffected: room number / share link only.
-      check(typeof data.ownerCode==='string' && await hash(data.ownerCode.trim().toUpperCase().replace(/[\s-]/g,''))===room.ownerHash,'主人码不对，请再核对一下',403);
-      if(room.roomPasswordHash)
-        check(typeof data.roomPassword==='string'&&
-          await hash('room-password:'+id+':'+data.roomPassword)===room.roomPasswordHash,'房间密码不对，请再核对一下',403);
-      return json({ownerToken:await issue(id,room),entryToken:await issue(id,room,'entry'),
-        needsRoomPassword:!!room.passwordSetupRequired&&!room.roomPasswordHash});
+      return json({roomId:id,name:room.name,msgCount:room.msgCount,photoCount:room.photoCount,
+        now:Date.now(),unlockAt:UNLOCK_AT,unlocked:open,messages:rows.map(m=>visible(m,open))});
     }
     if(add){
-      // Hanging a blessing never needs the room password.
+      // Hanging a blessing only needs the exclusive link.
       const author=clean(data.author,12,'匿名好友'),text=clean(data.text,120),pic=photoData(data.photo);
       // One blessing per user per tree: KV marker keyed by hashed IP.
-      // Cleared when the owner deletes that blessing, so they can re-hang.
+      // Cleared when the creator deletes that blessing, so they can re-hang.
       const giver=await hash(clientIp(req));
       const blessedKey='blessed:'+id+':'+giver;
       const prior=await kv.get(blessedKey);
@@ -318,7 +239,6 @@ async function route(req,env){
     }
     if(del || (get && photo && action==='messages')){
       if(del) await authorize(req,id,room);
-      else await requireRoomAccess(req,id,room);
       check(room.msgIds.includes(mid),'找不到这份祝福',404);
       if(del){
         const msg=await kv.get(mk+mid,'json');
@@ -337,7 +257,7 @@ async function route(req,env){
     return json({error:'这个操作暂不支持'},405);
   }
   await ensureSpecialRoom();
-  return add||del||passwordSet?serial(rk,handle):handle();
+  return add||del?serial(rk,handle):handle();
 }
 export default {
   async fetch(request, env, ctx) {
@@ -410,7 +330,7 @@ h1{font-size:clamp(30px,8.6vw,42px);font-weight:900;color:#fff8e7;letter-spacing
 #tree,#veil,#sky,#tags,#fx{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom}
 #tree{transition:opacity .6s;opacity:0}#tree.ready{opacity:1}
 #veil{background:linear-gradient(#4b1d9e,transparent 19%);pointer-events:none}
-#sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;left:14px;bottom:92px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
+#sky,#fx{pointer-events:none}#sky{mix-blend-mode:screen;opacity:.94}#sign{position:absolute;left:14px;bottom:124px;z-index:6;white-space:nowrap;font-size:13px;border-radius:6px;border:2px solid #7a311b;box-shadow:0 3px 0 #572510,0 5px 12px #34106055,inset 0 0 0 1px #fff1ae,inset 0 -6px 0 rgba(122,49,27,.18);background:repeating-linear-gradient(176deg,#e8a95c,#ffdb98 6px,#f0bd76 8px,#ffdb98 10px);color:#702912;font-weight:bold;padding:7px 12px;transform:rotate(-2deg)}#sign:before{content:"";position:absolute;left:50%;top:100%;width:11px;height:22px;margin-left:-6px;background:linear-gradient(90deg,#6b3418,#96603a 45%,#5a2a12);border:1px solid #4a2210;border-top:0;border-radius:0 0 3px 3px;z-index:-1}#sign:after{content:"";position:absolute;left:8%;right:8%;top:-6px;height:7px;background:#fff;border-radius:50%;box-shadow:0 1px 2px rgba(52,16,96,.25)}
 #sign b{font: bold 17px Georgia;color:#bf1621}
 #tags{isolation:isolate;pointer-events:none;--unit:1px}
 .tag{position:absolute;display:flex;align-items:flex-start;justify-content:center;pointer-events:auto;width:var(--plate);margin-left:calc(var(--plate) * -.5);outline-offset:3px;line-height:1;touch-action:manipulation}
@@ -449,13 +369,12 @@ footer{position:absolute;left:0;right:0;bottom:0;z-index:8;padding:0 17px calc(6
 .actions{display:flex;gap:10px}.btn{display:block;flex:1;border-radius:16px;padding:clamp(10px,2.8vw,12px) 4px;background:linear-gradient(#fff8e7,#ffe9bd);color:#a31d14;font-weight:700;box-shadow:inset 0 0 0 1px rgba(255,206,104,.65),0 4px 10px rgba(43,10,80,.38);font-size:clamp(14px,3.9vw,17px)}
 .red{background:linear-gradient(#f04e7d,#c21847);color:#fff8e7}.link{text-decoration:underline;text-underline-offset:4px;padding:1px 2px;font-size:12px;color:#a31d14}
 #footMeta{display:flex;justify-content:center;align-items:center;gap:10px;margin-top:6px;min-height:16px;flex-wrap:wrap}
-#searchRoom{font-size:16px;font-weight:800;color:#fff8e7;background:linear-gradient(#7b2ff7,#4b1d9e);border:2px solid #ffce68;border-radius:999px;padding:9px 22px;box-shadow:0 4px 14px rgba(43,10,80,.5);text-decoration:none}
 #legacy{margin:0;font-size:10px;line-height:1.3;color:rgba(61,34,102,.62)}
 #shade{position:fixed;inset:0;background:rgba(38,10,74,.78);z-index:5;display:flex;align-items:center;justify-content:center;padding:16px}
 section{width:100%;max-width:400px;max-height:90vh;max-height:90dvh;overflow:auto;background:#fff8e7;color:#3d2266;padding:25px 20px 20px;border-radius:22px;box-shadow:inset 0 0 0 4px rgba(255,206,104,.55);text-align:center}
 section .btn{width:100%;margin:14px 0 3px}#close{float:right;font-size:23px;line-height:26px;width:28px}
 h2{font-size:23px;padding-left:28px}input,textarea{width:100%;border:1px solid rgba(232,179,75,.6);border-radius:12px;background:#fffdf8;padding:11px;margin-top:10px;resize:none;font-size:16px}
-#counter{display:block;text-align:right;font-size:13px}#code{font:bold 30px monospace;letter-spacing:3px}
+#counter{display:block;text-align:right;font-size:13px}
 p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid rgba(232,179,75,.45);padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .row img,#preview{display:block;max-width:100%;max-height:320px;border-radius:10px;margin:8px auto}
 #poster{display:block;width:100%;max-height:63vh;object-fit:contain;-webkit-touch-callout:default}
@@ -469,23 +388,18 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 <div id="veil"></div><canvas id="sky" aria-hidden="true"></canvas><div id="fx"></div><div id="tags"></div>
 <button id="sign">已收到 <b id="count">0</b> 份祝福　›</button></div>
 <footer><div class="actions"><button id="primary" class="btn">给新年树起个名字</button><button id="invite" class="btn red">邀请朋友送祝福</button></div>
-<div id="footMeta"><button id="searchRoom" hidden>🔍 搜房间号</button><button class="link" id="mine" hidden>我也要一棵</button><button class="link" id="recover" hidden>我是树主，输入主人码</button><p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></div></footer>
+<div id="footMeta"><button class="link" id="mine" hidden>我也要一棵</button><p id="legacy">如果页面没动静，请更新微信或用系统浏览器打开</p></div></footer>
 </main>
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
-<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><p>种下后第一次进入自己的房间时，再设置房间密码（8 位数字加字母）。</p><button class="btn red" id="create">种下新年树</button></div>
-<div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」，输入主人码和房间密码。</p><button class="btn red" id="saved">已保存，继续</button></div>
-<div id="verifyBox" hidden><p>认领所有权需主人码加房间密码，两者都对才能进。</p><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><input id="ownerRoomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码"><button id="verify" class="btn red">认领我的树</button></div>
-<div id="passwordBox" hidden><p>挂祝福不用密码；输入房间密码后，才能看留言内容和照片。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码"><button id="unlockRoom" class="btn red">看留言内容</button></div>
-<div id="setPasswordBox" hidden><p>第一次进入自己的房间，先设置房间密码（8 位数字加字母）。朋友搜房间号可直接挂祝福，看留言内容需输这个密码；专属链接和海报二维码免密码。</p><input id="newRoomPassword" type="password" required minlength="8" maxlength="8" autocomplete="off" placeholder="房间密码（8 位数字加字母）"><button id="setRoomPassword" class="btn red">设置房间密码</button></div>
-<div id="searchBox" hidden><p>输入房间号就能进去挂祝福；看留言内容需房间密码。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号"><button id="goSearch" class="btn red">去这棵树</button></div>
+<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><button class="btn red" id="create">种下新年树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
 <input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
 <button id="pick" class="link">＋ 附一张照片</button><img hidden id="preview" alt="照片预览"><button hidden id="remove" class="link">移除照片</button>
 <p id="privacy"></p><button class="btn red" id="send">挂上祝福</button></div>
 <div id="successBox" hidden><p id="successText"></p><button class="btn red" id="again">我也要一棵</button><button class="btn red" id="successInvite" hidden>邀请朋友送祝福</button><button class="btn red" id="successMine" hidden>去我的树</button><button class="link" id="back">回到树下</button></div>
 <div id="listBox" hidden><p id="summary"></p><div id="rows"></div></div>
-<div id="shareBox" hidden><p id="roomNumber"></p><p>专属链接和海报二维码免密码；朋友搜房间号可直接挂祝福，看留言内容需输房间密码。</p><button class="btn red" id="make">保存海报图</button><button class="btn" id="copy">复制邀请链接</button><textarea hidden readonly rows="4" id="manual"></textarea></div>
+<div id="shareBox" hidden><p>把专属链接或海报发给朋友，他们点进来就能挂祝福。</p><button class="btn red" id="make">保存海报图</button><button class="btn" id="copy">复制邀请链接</button><textarea hidden readonly rows="4" id="manual"></textarea></div>
 <div id="posterBox" hidden><img id="poster" alt="新年树邀请海报"><p id="tip"></p></div>
 </section></div><div hidden id="toast" role="status"></div>
 <script>
@@ -495,7 +409,7 @@ const getSlotMeta=${getSlotMeta.toString()};
 const successGuide=${successGuide.toString()};
 const $=id=>document.getElementById(id), unlock=Date.parse('2026-12-31T16:00:00Z');
 function read(k){try{return localStorage.getItem('ld27:'+k)}catch(e){return null}}
-function save(k,v){try{localStorage.setItem('ld27:'+k,v)}catch(e){say('浏览器不能保存记录，请保管好链接和主人码')}}
+function save(k,v){try{localStorage.setItem('ld27:'+k,v)}catch(e){say('浏览器不能保存记录，请保管好链接')}}
 function forget(k){try{localStorage.removeItem('ld27:'+k)}catch(e){}}
 function hasBlessed(){return !!(id&&read('blessed:'+id))}
 let timer,offset=0;
@@ -503,24 +417,19 @@ const params=new URLSearchParams(location.search);
 let visitor=params.has('room');
 let id=visitor?params.get('room'):read('room');
 if(visitor&&read('room')===id)visitor=false;
-// Exclusive link / poster QR carries ?entry=... : save it so this device
-// (and any invite link re-shared from here) enters without the password.
-if(id&&params.get('entry')&&params.get('entry').startsWith(id+'.entry.'))save('entryToken:'+id,params.get('entry'));
-let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),guestToken=read('guestToken:'+id),entryToken=read('entryToken:'+id),photo='',sound=read('sound')==='on',audio,lastPop=0,loading=false,checking=false;
+let room={name:'我',messages:[],msgCount:0,unlocked:false},token=read('token:'+id),photo='',sound=read('sound')==='on',audio,lastPop=0,loading=false,checking=false;
 const path=()=>'/api/rooms/'+id;
-const link=()=>'https://go.lingdian2027.top/?room='+id+(entryToken?'&entry='+encodeURIComponent(entryToken):'');
-const accessToken=()=>token||entryToken||guestToken;
-const specialRoom=()=>['666666','888888','100925','101123'].includes(id);
+const link=()=>'https://go.lingdian2027.top/?room='+id;
 function say(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3200)}
 function show(box,title){
   if(sound)bgmSync();
   pop();
   $('heading').textContent=title;
   document.querySelectorAll('section>div').forEach(el=>el.hidden=el.id!==box);
-  $('shade').hidden=false;$('close').hidden=box==='codeBox'||box==='setPasswordBox';
+  $('shade').hidden=false;$('close').hidden=false;
   document.querySelector('section').scrollTop=0;
 }
-function close(){pop();$('shade').hidden=true;$('code').textContent='';if(sound)bgmSync()}
+function close(){pop();$('shade').hidden=true;if(sound)bgmSync()}
 $('close').onclick=$('back').onclick=close;
 async function api(url,method='GET',data,auth){
   const headers={'Content-Type':'application/json'};
@@ -723,7 +632,7 @@ function render(mode){
   $('primary').className=visitor&&!blessed?'btn red':'btn';
   $('primary').disabled=blessed;
   $('primary').hidden=!visitor&&!!id;
-  $('invite').hidden=visitor;$('steps').hidden=visitor;$('recover').hidden=!id;$('searchRoom').hidden=visitor;
+  $('invite').hidden=visitor;$('steps').hidden=visitor;
   const ownRoom=read('room');
   $('mine').hidden=!visitor||ownRoom===id;
   $('mine').textContent=ownRoom?'去我的树':'我也要一棵';
@@ -741,11 +650,9 @@ async function refresh(){
   const old=id;
   try{
     if(id){
-      const value=await api(path(),'GET',undefined,accessToken());
+      const value=await api(path());
       if(id!==old)return;
       room=value;
-      if(room.entryToken){entryToken=room.entryToken;save('entryToken:'+id,entryToken)}
-      if(room.needsRoomPassword&&$('setPasswordBox').hidden){render('snapshot');askSetPassword();return}
       const marked=read('blessed:'+id),markedAt=Number(read('blessedAt:'+id)||0);
       if(marked&&marked!=='1'&&Date.now()-markedAt>120000&&!room.messages.some(m=>m.id===marked)){forget('blessed:'+id);forget('blessedAt:'+id)}
       render('snapshot');
@@ -762,9 +669,7 @@ function wish(){
   $('privacy').textContent=room.unlocked?'持链接的朋友都能看到留言和照片':'北京时间 1 月 1 日零点后，持链接的朋友都能看到留言和照片';
   show('editBox','给 TA 挂个祝福');
 }
-function askPassword(){$('roomPin').value='';show('passwordBox','输入房间密码');$('roomPin').focus()}
-function askSetPassword(){$('newRoomPassword').value='';show('setPasswordBox','设置房间密码');$('newRoomPassword').focus()}
-function share(){if(room.needsRoomPassword)return askSetPassword();$('manual').hidden=true;$('roomNumber').textContent='房间号：'+id;show('shareBox','邀请朋友送祝福')}
+function share(){$('manual').hidden=true;show('shareBox','邀请朋友送祝福')}
 $('primary').onclick=()=>visitor?wish():start();
 $('invite').onclick=()=>id?share():start();
 $('again').onclick=start;
@@ -775,43 +680,11 @@ bind('create',async()=>{
   const name=$('name').value.trim();
   if(!name){say('先给树起个名字');$('name').focus();return}
   const r=await api('/api/rooms','POST',{name});
-  id=r.roomId;visitor=false;token=r.ownerToken;entryToken=r.entryToken;
-  save('room',id);save('token:'+id,token);save('entryToken:'+id,entryToken);
-  room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock,passwordRequired:r.passwordRequired,needsRoomPassword:r.needsRoomPassword,locked:false,contentLocked:false};
-  $('code').textContent=r.ownerCode;$('roomLink').textContent=r.url;
-  show('codeBox','请保存你的主人码');render('created');
+  id=r.roomId;visitor=false;token=r.ownerToken;
+  save('room',id);save('token:'+id,token);
+  room={name:r.name,msgCount:0,messages:[],unlocked:r.now>=unlock};
+  render('created');share();
   try{history.replaceState(null,'','/')}catch(e){}
-});
-$('saved').onclick=()=>{close();if(room.needsRoomPassword)askSetPassword();else share()};
-function recover(){$('pin').value='';$('ownerRoomPin').value='';show('verifyBox','输入主人码和房间密码')}
-$('recover').onclick=recover;
-bind('verify',async()=>{
-  const r=await api(path()+'/owner/verify','POST',{ownerCode:$('pin').value,roomPassword:$('ownerRoomPin').value});
-  token=r.ownerToken;entryToken=r.entryToken;save('token:'+id,token);save('entryToken:'+id,entryToken);save('room',id);visitor=false;$('pin').value='';$('ownerRoomPin').value='';
-  close();render();await refresh();if(!room.needsRoomPassword)list();
-  try{history.replaceState(null,'','/')}catch(e){}
-});
-$('searchRoom').onclick=()=>{$('searchId').value='';show('searchBox','搜房间号');$('searchId').focus()};
-bind('goSearch',async()=>{
-  const target=$('searchId').value.trim().toLowerCase();
-  if(!/^([a-f0-9]{24}|\d{6})$/.test(target)){say('房间号不对，请再核对一下');$('searchId').focus();return}
-  if(!read('token:'+target)){forget('guestToken:'+target);forget('entryToken:'+target)}
-  location.href='/?room='+target;
-});
-bind('unlockRoom',async()=>{
-  const r=await api(path()+'/password/verify','POST',{roomPassword:$('roomPin').value});
-  guestToken=r.guestToken;save('guestToken:'+id,guestToken);$('roomPin').value='';
-  close();await refresh();if(room.unlocked&&!room.contentLocked)list();
-});
-bind('setRoomPassword',async()=>{
-  const roomPassword=$('newRoomPassword').value;
-  if(!/^[A-Za-z0-9]{8}$/.test(roomPassword)||!/[0-9]/.test(roomPassword)||!/[A-Za-z]/.test(roomPassword)){say('请设置房间密码（8 位，数字加字母）');$('newRoomPassword').focus();return}
-  let r;
-  try{r=await api(path()+'/password/set','POST',{roomPassword},token)}
-  catch(e){if(e.status===403)recover();throw e}
-  room.passwordRequired=true;room.needsRoomPassword=false;room.locked=false;room.contentLocked=false;
-  if(r.entryToken){entryToken=r.entryToken;save('entryToken:'+id,entryToken)}
-  $('newRoomPassword').value='';close();render();share();
 });
 function limit(el,max){el.value=Array.from(el.value).slice(0,max).join('');return Array.from(el.value).length}
 for(const k of ['author','name'])$(k).oninput=()=>limit($(k),12);
@@ -859,7 +732,7 @@ bind('send',async()=>{
   }catch(e){}
   const target=id;
   let r;
-  try{r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo},accessToken())}
+  try{r=await api(path()+'/messages','POST',{text:$('words').value,author:$('author').value,photo})}
   catch(e){
     if(/已经.*挂过祝福/.test(e.message||'')){save('blessed:'+target,'1');close();render()}
     throw e;
@@ -881,10 +754,6 @@ bind('send',async()=>{
   if(editing && id===target && $('shade').hidden)show('successBox','祝福挂好啦！');
 });
 function list(focus){
-  if(room.unlocked&&room.contentLocked){
-    if(room.passwordRequired)return askPassword();
-    return say('主人还没设置房间密码，暂时看不了留言内容');
-  }
   show('listBox',room.unlocked?'树上的祝福':'封存中的祝福');
   $('summary').textContent=room.msgCount?(room.unlocked?'新年快乐！':'北京时间 2027 年 1 月 1 日零点拆开'):(visitor?'还没有祝福，来挂第一份吧':'还没有祝福，邀请朋友来挂第一份吧');
   const rows=$('rows');rows.textContent='';
@@ -896,20 +765,19 @@ function list(focus){
     if(room.unlocked){
       const p=document.createElement('p');p.textContent=m.text||'正在同步，请稍后再看';row.appendChild(p);
       if(m.hasPhoto){const img=new Image();img.loading='lazy';img.alt='祝福照片';row.appendChild(img);
-        fetch(path()+'/messages/'+m.id+'/photo',{headers:accessToken()?{Authorization:'Bearer '+accessToken()}:{}})
+        fetch(path()+'/messages/'+m.id+'/photo')
           .then(r=>r.ok?r.blob():Promise.reject(new Error('photo')))
           .then(b=>img.src=URL.createObjectURL(b)).catch(()=>img.remove())}
     }
-    if(!visitor){
+    if(!visitor&&token){
       const btn=document.createElement('button');btn.className='link';btn.textContent='删除';
       btn.onclick=async()=>{
-        if(!token)return recover();
         if(!confirm('确定删除这份祝福和照片吗？'))return;
         btn.disabled=true;
         try{
           const r=await api(path()+'/messages/'+m.id,'DELETE',undefined,token);
           room.messages=room.messages.filter(v=>v.id!==m.id);room.msgCount=r.msgCount;render();list();
-        }catch(e){if(e.status===403)recover();say(e.message)}finally{btn.disabled=false}
+        }catch(e){say(e.message)}finally{btn.disabled=false}
       };row.appendChild(btn);
     }
     rows.appendChild(row);
