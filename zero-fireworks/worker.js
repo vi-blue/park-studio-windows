@@ -1,14 +1,19 @@
 // 零点新年树 · Cloudflare Workers ES Module · KV binding: MESSAGES
 const UNLOCK_AT = Date.parse('2026-12-31T16:00:00Z');
-// Preset lucky rooms: owner code is a private simple 6-digit number
-// known only to the site owner (only its SHA-256 is in code; plaintext
-// lives outside the repo). It must NOT equal the room number or be a
-// sequential run: anyone who searches the number could otherwise claim
-// owner rights and delete blessings. Room password stays the number.
-// OLD_SPECIAL_OWNER_HASH (v9.3 long codes) is kept only so rooms already
-// migrated to those codes rotate to the simple codes in place.
-const SPECIAL_OWNER_HASH={'666666':'2460ab8cd990c166b5782a80d193f76d255cde4b901f0ac9ad70e3719bd2b0ad','888888':'d7de6c75cc2806ea7368e5c93f091f91a0138dcc35bf7bac6d789ad3fbd7bd17','100925':'4cc8685c62608cfdf5c03f89cdbc70d7a778b71bd12431e269b1af4e8acb31cd','101123':'ce03ece9e6343d6a7a9c937d6f9fa489d8f7471315086cdf2cfacc273d18ec71'};
-const OLD_SPECIAL_OWNER_HASH={'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'};
+// Preset lucky rooms: owner code equals the room number (site owner's
+// choice; only its SHA-256 is in code). Room passwords are preset per
+// room (666666 / 888888 keep the number; 100925 / 101123 use short
+// custom passwords) and only their salted SHA-256 hashes are in code.
+// OLD_SPECIAL_OWNER_HASHES (v9.3 long codes, v9.4 simple codes) are kept
+// only so rooms already migrated to those codes rotate back to the
+// room-number owner code in place.
+const SPECIAL_OWNER_HASH={'666666':'94edf28c6d6da38fd35d7ad53e485307f89fbeaf120485c8d17a43f323deee71','888888':'92925488b28ab12584ac8fcaa8a27a0f497b2c62940c8f4fbc8ef19ebc87c43e','100925':'d8e697faa30a88e547976f03df77154dc8b0841daa6eb587a611660d4528cdbc','101123':'b6f1aab067b35e9a7be3b9a571a794494ebe6da6d18b09c80233e3e80cd22169'};
+const OLD_SPECIAL_OWNER_HASHES=[
+ {'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'},
+ {'666666':'2460ab8cd990c166b5782a80d193f76d255cde4b901f0ac9ad70e3719bd2b0ad','888888':'d7de6c75cc2806ea7368e5c93f091f91a0138dcc35bf7bac6d789ad3fbd7bd17','100925':'4cc8685c62608cfdf5c03f89cdbc70d7a778b71bd12431e269b1af4e8acb31cd','101123':'ce03ece9e6343d6a7a9c937d6f9fa489d8f7471315086cdf2cfacc273d18ec71'}
+];
+// Salted hashes: SHA-256('room-password:'+roomId+':'+password).
+const SPECIAL_ROOM_PASSWORD_HASH={'666666':'959ad33b87d5a76c29c672d4ce7bca13f5e0081ac24d8a448ef6d178b1e53675','888888':'897f6d6f17d778917905ec68dd4adf9b9ba40fe30a4576a9bf0e040f3a8ab3a9','100925':'9033026710b2fefd738cb22a9e425b7bebbd7d0fe42bdc3a7def02b262311cc8','101123':'5e0092be19c47fdd435aa57f96e1917a8e0ac35a509223bc5cd7e74a2263f459'};
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = a => Array.from(new Uint8Array(a), b => b.toString(16).padStart(2,'0')).join('');
@@ -186,7 +191,8 @@ async function route(req,env){
     const name=clean(rawName,12);
     const roomId=hex(random(12));
     // No room password at creation time: the owner is prompted to set
-    // one (4-12 chars) on first entering their own room. Until then
+    // one (exactly 8 chars, digits + letters) on first entering their
+    // own room. Until then
     // passwordSetupRequired keeps message content / photos gated for
     // search-by-number arrivals, while hanging a blessing stays open
     // and the exclusive link / poster QR entry token skips everything.
@@ -213,22 +219,23 @@ async function route(req,env){
   if(verify||passwordVerify||passwordSet||add) await rate(req,kv,verify?'verify':passwordVerify||passwordSet?'password':'message');
   const data=post?await body(req):{};
   // Preset lucky-number rooms: seeded lazily on first visit, only if absent,
-  // so existing messages are never overwritten. Owner code is private
-  // (SPECIAL_OWNER_HASH); rooms seeded when owner code equalled the room
-  // number get migrated in place. Room password stays the room number
-  // (the search-by-number easter egg).
+  // so existing messages are never overwritten. Owner code equals the
+  // room number (SPECIAL_OWNER_HASH); rooms migrated to older preset
+  // owner codes rotate back in place. Room password is preset per room
+  // (SPECIAL_ROOM_PASSWORD_HASH); rooms seeded with an older preset
+  // password rotate to the current one in place, messages untouched.
   async function ensureSpecialRoom(){
     if(id!=='666666'&&id!=='888888'&&id!=='100925'&&id!=='101123')return;
     await serial(rk,async()=>{
       const existing=await kv.get(rk,'json');
-      const roomPasswordHash=await hash('room-password:'+id+':'+id);
+      const roomPasswordHash=SPECIAL_ROOM_PASSWORD_HASH[id];
       if(!existing){
         const room={name:id,ownerHash:SPECIAL_OWNER_HASH[id],roomPasswordHash,signingKey:hex(random(32)),createdAt:Date.now(),msgCount:0,photoCount:0,msgIds:[]};
         await put(kv,rk,JSON.stringify(room));
       }else{
         let changed=false;
-        if(existing.ownerHash===await hash(id)||existing.ownerHash===OLD_SPECIAL_OWNER_HASH[id]){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
-        if(!existing.roomPasswordHash){existing.roomPasswordHash=roomPasswordHash;delete existing.passwordSetupRequired;changed=true}
+        if(OLD_SPECIAL_OWNER_HASHES.some(h=>existing.ownerHash===h[id])){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
+        if(existing.roomPasswordHash!==roomPasswordHash){existing.roomPasswordHash=roomPasswordHash;delete existing.passwordSetupRequired;changed=true}
         if(changed)await put(kv,rk,JSON.stringify(existing));
       }
     });
@@ -268,7 +275,7 @@ async function route(req,env){
       // content, while hanging and the entry link stay password-free.
       await authorize(req,id,room);
       check(!room.roomPasswordHash,'已经设过房间密码了',409);
-      check(typeof data.roomPassword==='string'&&Array.from(data.roomPassword).length>=4&&Array.from(data.roomPassword).length<=12,'请设置房间密码（4 到 12 位）');
+      check(typeof data.roomPassword==='string'&&/^[A-Za-z0-9]{8}$/.test(data.roomPassword)&&/[0-9]/.test(data.roomPassword)&&/[A-Za-z]/.test(data.roomPassword),'请设置房间密码（8 位，数字加字母）');
       room.roomPasswordHash=await hash('room-password:'+id+':'+data.roomPassword);
       delete room.passwordSetupRequired;
       await put(kv,rk,JSON.stringify(room));
@@ -458,11 +465,11 @@ p{margin:10px 0;overflow-wrap:anywhere}.row{text-align:left;border-top:1px solid
 </main>
 <div id="shade" hidden><section role="dialog" aria-modal="true" aria-labelledby="heading">
 <button id="close" aria-label="关闭">×</button><h2 id="heading"></h2>
-<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><p>种下后第一次进入自己的房间时，再设置房间密码。</p><button class="btn red" id="create">种下新年树</button></div>
+<div id="nameBox" hidden><p>朋友会看到这个名字，必填</p><input id="name" required placeholder="给树起个名字（最多 12 字）"><p>种下后第一次进入自己的房间时，再设置房间密码（8 位数字加字母）。</p><button class="btn red" id="create">种下新年树</button></div>
 <div id="codeBox" hidden><p>主人码只显示这一次，请截图保管，别发给朋友。</p><div id="code"></div><p id="roomLink"></p><p>换设备时打开上面的链接，点「我是树主」。</p><button class="btn red" id="saved">已保存，继续</button></div>
 <div id="verifyBox" hidden><input id="pin" maxlength="8" placeholder="6 位主人码（旧 8 位也可）" autocomplete="off"><button id="verify" class="btn red">认领我的树</button></div>
-<div id="passwordBox" hidden><p>挂祝福不用密码；输入房间密码后，才能看留言内容和照片。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码（4-12 位）"><button id="unlockRoom" class="btn red">看留言内容</button></div>
-<div id="setPasswordBox" hidden><p>第一次进入自己的房间，先设置房间密码。朋友搜房间号可直接挂祝福，看留言内容需输这个密码；专属链接和海报二维码免密码。</p><input id="newRoomPassword" type="password" required minlength="4" maxlength="12" autocomplete="off" placeholder="房间密码（必填，4-12 位）"><button id="setRoomPassword" class="btn red">设置房间密码</button></div>
+<div id="passwordBox" hidden><p>挂祝福不用密码；输入房间密码后，才能看留言内容和照片。</p><input id="roomPin" type="password" maxlength="12" autocomplete="off" placeholder="房间密码"><button id="unlockRoom" class="btn red">看留言内容</button></div>
+<div id="setPasswordBox" hidden><p>第一次进入自己的房间，先设置房间密码（8 位数字加字母）。朋友搜房间号可直接挂祝福，看留言内容需输这个密码；专属链接和海报二维码免密码。</p><input id="newRoomPassword" type="password" required minlength="8" maxlength="8" autocomplete="off" placeholder="房间密码（8 位数字加字母）"><button id="setRoomPassword" class="btn red">设置房间密码</button></div>
 <div id="searchBox" hidden><p>输入房间号就能进去挂祝福；看留言内容需房间密码。</p><input id="searchId" maxlength="24" autocomplete="off" placeholder="房间号"><button id="goSearch" class="btn red">去这棵树</button></div>
 <div id="editBox" hidden><textarea rows="4" id="words" placeholder="把想说的话留在这里…"></textarea><span id="counter">0/120</span>
 <input id="author" placeholder="署名（可留空，最多 12 字）"><input id="file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
@@ -790,7 +797,7 @@ bind('unlockRoom',async()=>{
 });
 bind('setRoomPassword',async()=>{
   const roomPassword=$('newRoomPassword').value;
-  if(Array.from(roomPassword).length<4||Array.from(roomPassword).length>12){say('请设置房间密码（4 到 12 位）');$('newRoomPassword').focus();return}
+  if(!/^[A-Za-z0-9]{8}$/.test(roomPassword)||!/[0-9]/.test(roomPassword)||!/[A-Za-z]/.test(roomPassword)){say('请设置房间密码（8 位，数字加字母）');$('newRoomPassword').focus();return}
   let r;
   try{r=await api(path()+'/password/set','POST',{roomPassword},token)}
   catch(e){if(e.status===403)recover();throw e}
