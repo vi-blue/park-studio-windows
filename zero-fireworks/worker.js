@@ -1,10 +1,14 @@
 // 零点新年树 · Cloudflare Workers ES Module · KV binding: MESSAGES
 const UNLOCK_AT = Date.parse('2026-12-31T16:00:00Z');
-// Preset lucky rooms: owner code is a private 12-char code known only to
-// the site owner (only its SHA-256 is in code). It must NOT equal the
-// room number: anyone who searches the number could otherwise claim
+// Preset lucky rooms: owner code is a private simple 6-digit number
+// known only to the site owner (only its SHA-256 is in code; plaintext
+// lives outside the repo). It must NOT equal the room number or be a
+// sequential run: anyone who searches the number could otherwise claim
 // owner rights and delete blessings. Room password stays the number.
-const SPECIAL_OWNER_HASH={'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'};
+// OLD_SPECIAL_OWNER_HASH (v9.3 long codes) is kept only so rooms already
+// migrated to those codes rotate to the simple codes in place.
+const SPECIAL_OWNER_HASH={'666666':'2460ab8cd990c166b5782a80d193f76d255cde4b901f0ac9ad70e3719bd2b0ad','888888':'d7de6c75cc2806ea7368e5c93f091f91a0138dcc35bf7bac6d789ad3fbd7bd17','100925':'4cc8685c62608cfdf5c03f89cdbc70d7a778b71bd12431e269b1af4e8acb31cd','101123':'ce03ece9e6343d6a7a9c937d6f9fa489d8f7471315086cdf2cfacc273d18ec71'};
+const OLD_SPECIAL_OWNER_HASH={'666666':'447681170e9642b87ff6848d6b845c9b63aec57ce305d866e84bd12225de0fc0','888888':'84dda9919f8e7d65d62781949f5f62ce41e9f3e412a6b9e0fc3c7d51ee4e3813','100925':'70cefd8080f4da6c5e59009b516dbc168e642f4d4dbba7ec5c6226d88913e9bd','101123':'318267a9fb34111c7e8bb5fed6a734bbab31ff3b2e0f4553ad50ae60f93fcfe0'};
 const encoder = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = a => Array.from(new Uint8Array(a), b => b.toString(16).padStart(2,'0')).join('');
@@ -223,7 +227,7 @@ async function route(req,env){
         await put(kv,rk,JSON.stringify(room));
       }else{
         let changed=false;
-        if(existing.ownerHash===await hash(id)){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
+        if(existing.ownerHash===await hash(id)||existing.ownerHash===OLD_SPECIAL_OWNER_HASH[id]){existing.ownerHash=SPECIAL_OWNER_HASH[id];changed=true}
         if(!existing.roomPasswordHash){existing.roomPasswordHash=roomPasswordHash;delete existing.passwordSetupRequired;changed=true}
         if(changed)await put(kv,rk,JSON.stringify(existing));
       }
